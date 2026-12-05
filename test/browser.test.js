@@ -1,7 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { createFixtureRepo } from './helpers.js';
+import { createEmptyRepo, createFixtureRepo } from './helpers.js';
 import { listenGitGraph } from '../dist/server.js';
 
 async function graphPage(browser, colorScheme = 'dark') {
@@ -592,6 +592,210 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			assert.equal(await page.locator('#tableHead th').first().innerText(), 'Graph');
 		} finally {
 			await browser.close();
+		}
+	});
+
+	it('shows an empty-state row for a repo with no commits', async (t) => {
+		if (!chromium) {
+			t.skip('playwright is not installed');
+			return;
+		}
+		let browser;
+		let empty;
+		let emptyListening;
+		try {
+			browser = await chromium.launch({ headless: true });
+		} catch (err) {
+			t.skip(`chromium unavailable: ${err.message}`);
+			return;
+		}
+		try {
+			empty = await createEmptyRepo();
+			emptyListening = await listenGitGraph({ repo: empty, host: '127.0.0.1', port: 0 });
+			const page = await graphPage(browser);
+			await page.goto(emptyListening.url, { waitUntil: 'networkidle' });
+			await page.waitForSelector('#commitRows td.empty', { timeout: 10000 });
+			const state = await page.evaluate(() => ({
+				rows: document.querySelectorAll('tr.commit').length,
+				empty: document.querySelector('#commitRows td.empty')?.textContent,
+				bodyText: document.getElementById('view')?.textContent?.trim()
+			}));
+			assert.equal(state.rows, 0);
+			assert.equal(state.empty, 'No commits to show');
+			assert.ok(state.bodyText.includes('No commits to show'), 'empty repo must not render a blank page');
+			await page.selectOption('#langSelect', 'zh-CN');
+			await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+			assert.equal(await page.locator('#commitRows td.empty').innerText(), '没有可显示的提交');
+			await page.close();
+		} finally {
+			await browser.close();
+			if (emptyListening?.server) await new Promise((resolve) => emptyListening.server.close(resolve));
+			if (empty) await fs.rm(empty, { recursive: true, force: true });
+		}
+	});
+
+	it('keeps the header aligned with the body when the table scrolls horizontally', async (t) => {
+		if (!chromium) {
+			t.skip('playwright is not installed');
+			return;
+		}
+		let browser;
+		try {
+			browser = await chromium.launch({ headless: true });
+		} catch (err) {
+			t.skip(`chromium unavailable: ${err.message}`);
+			return;
+		}
+		try {
+			const page = await browser.newPage({ viewport: { width: 600, height: 800 } });
+			await page.goto(listening.url, { waitUntil: 'networkidle' });
+			await page.waitForSelector('tr.commit', { timeout: 10000 });
+			const before = await page.evaluate(() => {
+				const view = document.getElementById('view');
+				const head = document.querySelector('#tableHead th').getBoundingClientRect();
+				const body = document.querySelector('#commitTable th, #commitTable td').getBoundingClientRect();
+				return {
+					scrollW: view.scrollWidth,
+					clientW: view.clientWidth,
+					headLeft: head.left,
+					bodyLeft: body.left
+				};
+			});
+			assert.ok(before.scrollW > before.clientW, 'narrow window should scroll horizontally');
+			const target = Math.min(120, before.scrollW - before.clientW);
+			await page.evaluate((left) => {
+				document.getElementById('view').scrollLeft = left;
+			}, target);
+			await page.waitForTimeout(100);
+			const after = await page.evaluate(() => {
+				const head = document.querySelector('#tableHead th').getBoundingClientRect();
+				const body = document.querySelector('#commitTable th, #commitTable td').getBoundingClientRect();
+				return { headLeft: head.left, bodyLeft: body.left, scrollLeft: document.getElementById('view').scrollLeft };
+			});
+			assert.equal(after.scrollLeft, target);
+			assert.ok(
+				Math.abs(after.headLeft - after.bodyLeft) <= 1,
+				`header must follow the body scroll: ${JSON.stringify(after)}`
+			);
+			await page.close();
+		} finally {
+			await browser.close();
+		}
+	});
+
+	it('keeps the inline details panel inside a narrow viewport', async (t) => {
+		if (!chromium) {
+			t.skip('playwright is not installed');
+			return;
+		}
+		let browser;
+		try {
+			browser = await chromium.launch({ headless: true });
+		} catch (err) {
+			t.skip(`chromium unavailable: ${err.message}`);
+			return;
+		}
+		try {
+			const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+			await page.goto(listening.url, { waitUntil: 'networkidle' });
+			await page.waitForSelector('tr.commit', { timeout: 10000 });
+			await page.locator('tr.commit').nth(1).click();
+			await page.waitForSelector('#cdvFiles .file-row', { timeout: 8000 });
+			await page.evaluate(() => {
+				document.getElementById('view').scrollLeft = 200;
+			});
+			await page.waitForTimeout(150);
+			const state = await page.evaluate(() => {
+				const sum = document.querySelector('#cdvSummary').getBoundingClientRect();
+				const files = document.querySelector('#cdvFiles').getBoundingClientRect();
+				return {
+					scrollLeft: document.getElementById('view').scrollLeft,
+					sumLeft: Math.round(sum.left),
+					sumRight: Math.round(sum.right),
+					filesLeft: Math.round(files.left),
+					filesRight: Math.round(files.right),
+					innerW: window.innerWidth,
+					docScrollW: document.documentElement.scrollWidth
+				};
+			});
+			assert.ok(state.scrollLeft > 0, 'body must be scrolled horizontally');
+			assert.ok(state.sumLeft >= -1 && state.sumRight <= state.innerW + 1, `summary out of view: ${JSON.stringify(state)}`);
+			assert.ok(state.filesLeft >= -1 && state.filesRight <= state.innerW + 1, `files out of view: ${JSON.stringify(state)}`);
+			assert.ok(state.docScrollW <= state.innerW + 1, `page itself must not scroll horizontally: ${JSON.stringify(state)}`);
+			await page.close();
+		} finally {
+			await browser.close();
+		}
+	});
+
+	it('folds and expands a commit with many refs without breaking row alignment', async (t) => {
+		if (!chromium) {
+			t.skip('playwright is not installed');
+			return;
+		}
+		let browser;
+		let many;
+		let manyListening;
+		try {
+			browser = await chromium.launch({ headless: true });
+		} catch (err) {
+			t.skip(`chromium unavailable: ${err.message}`);
+			return;
+		}
+		try {
+			many = await createFixtureRepo();
+			// Put 12 refs on one commit so the fold pill appears.
+			const { execFile } = await import('node:child_process');
+			const { promisify } = await import('node:util');
+			const run = promisify(execFile);
+			const head = (await run('git', ['rev-parse', 'HEAD'], { cwd: many.repo, encoding: 'utf8' })).stdout.trim();
+			for (let i = 0; i < 8; i++) await run('git', ['branch', `extra-${i}`, head], { cwd: many.repo });
+			for (let i = 0; i < 4; i++) await run('git', ['tag', `rel-${i}`, head], { cwd: many.repo });
+
+			manyListening = await listenGitGraph({ repo: many.repo, host: '127.0.0.1', port: 0 });
+			const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+			await page.goto(manyListening.url, { waitUntil: 'networkidle' });
+			await page.waitForSelector('tr.commit .gitRef.more', { timeout: 10000 });
+			const folded = await page.evaluate(() => {
+				const row = document.querySelector('tr.commit .gitRef.more').closest('tr.commit');
+				return {
+					rowH: Math.round(row.getBoundingClientRect().height),
+					pills: row.querySelectorAll('.gitRef').length,
+					more: row.querySelector('.gitRef.more')?.textContent,
+					hidden: row.querySelector('.gitRef.more')?.getAttribute('title')?.split('\n').length
+				};
+			});
+			assert.ok(folded.pills <= 4, `folded row should show few pills, got ${folded.pills}`);
+			assert.match(folded.more, /^\+\d+$/);
+			assert.ok(folded.hidden >= 9);
+
+			await page.locator('tr.commit .gitRef.more').click();
+			await page.waitForTimeout(200);
+			const expanded = await page.evaluate(() => {
+				const row = document.querySelector('tr.commit .gitRef.more').closest('tr.commit');
+				const rb = row.getBoundingClientRect();
+				const table = document.getElementById('commitTable').getBoundingClientRect();
+				const circles = [...document.querySelectorAll('#commitGraph circle')];
+				const cy = Math.min(
+					...circles.map((c) => Math.abs(Number(c.getAttribute('cy')) - (rb.top + rb.height / 2 - table.top)))
+				);
+				return {
+					rowH: Math.round(rb.height),
+					rowMid: rb.top + rb.height / 2 - table.top,
+					pills: row.querySelectorAll('.gitRef').length,
+					more: row.querySelector('.gitRef.more')?.textContent,
+					nearestCircle: Math.round(cy * 10) / 10
+				};
+			});
+			assert.ok(expanded.pills >= 13, `expanded row should show every ref, got ${expanded.pills}`);
+			assert.equal(expanded.more, '−');
+			assert.equal(expanded.rowH, folded.rowH, 'expanding refs must not change the row height');
+			assert.ok(expanded.nearestCircle <= 2, `graph circle must stay aligned: ${JSON.stringify(expanded)}`);
+			await page.close();
+		} finally {
+			await browser.close();
+			if (manyListening?.server) await new Promise((resolve) => manyListening.server.close(resolve));
+			if (many?.repo) await fs.rm(many.repo, { recursive: true, force: true });
 		}
 	});
 });

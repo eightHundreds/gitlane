@@ -42,6 +42,7 @@ const en: Dict = {
 	'table.author': 'Author',
 	'table.commit': 'Commit',
 	'table.loadMore': 'Load More Commits',
+	'table.empty': 'No commits to show',
 
 	'commit.uncommitted': 'Uncommitted Changes ({count})',
 	'commit.uncommittedShort': 'Uncommitted Changes',
@@ -225,6 +226,7 @@ const zhCN: Dict = {
 	'table.author': '作者',
 	'table.commit': '提交',
 	'table.loadMore': '加载更多提交',
+	'table.empty': '没有可显示的提交',
 
 	'commit.uncommitted': '未提交的改动（{count}）',
 	'commit.uncommittedShort': '未提交的改动',

@@ -73,8 +73,10 @@ html, body {
 
 #toolbar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 12px;
+	row-gap: 6px;
 	padding: 6px 12px;
 	background: var(--bg-header);
 	border-bottom: 1px solid var(--border);
@@ -106,6 +108,7 @@ html, body {
 .repo-label, .branch-label {
 	color: var(--muted);
 	max-width: 40vw;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -137,6 +140,20 @@ button.primary {
 
 #themeBtn {
 	margin-left: auto;
+}
+
+@media (max-width: 768px) {
+	#toolbar {
+		gap: 8px;
+	}
+
+	.repo-label, .branch-label {
+		max-width: 34vw;
+	}
+
+	.toolbar-field select {
+		max-width: 120px;
+	}
 }
 
 .hint {
@@ -261,6 +278,7 @@ button.primary {
 	flex-shrink: 0;
 	border-bottom: 1px solid var(--border);
 	background: var(--bg);
+	overflow: hidden;
 }
 
 #tableHead table, #commitTable table {
@@ -308,7 +326,15 @@ button.primary {
 	stroke-width: 2;
 }
 
-#commitGraph circle:not(.current) {
+#commitGraph circle.stashOuter {
+	stroke-width: 1.5;
+}
+
+#commitGraph circle.stashInner {
+	stroke: none;
+}
+
+#commitGraph circle:not(.current):not(.stashOuter):not(.stashInner) {
 	stroke: var(--bg);
 	stroke-width: 1;
 }
@@ -352,6 +378,35 @@ button.primary {
 	align-items: center;
 	gap: 0;
 	min-width: 0;
+}
+
+.description .refs {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	max-width: 60%;
+	flex-shrink: 1;
+	overflow: hidden;
+}
+
+.description .refs .gitRef {
+	flex-shrink: 1;
+	min-width: 0;
+}
+
+/* Clicking "+N" shows every ref. Keep one row so the graph grid stays aligned;
+   the refs strip scrolls sideways instead. */
+.description .refs.expanded {
+	flex-wrap: nowrap;
+	overflow-x: auto;
+	overflow-y: hidden;
+	max-width: 100%;
+	flex-shrink: 0;
+	scrollbar-width: thin;
+}
+
+.description .refs.expanded .gitRef {
+	flex-shrink: 0;
 }
 
 .description .text {
@@ -403,6 +458,10 @@ button.primary {
 .gitRefName, .gitRefHeadRemote {
 	padding: 0 5px;
 	line-height: 18px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
 }
 
 .gitRefHeadRemote {
@@ -420,6 +479,11 @@ button.primary {
 
 .gitRef.tag svg {
 	background: var(--tag);
+}
+
+.gitRef.more {
+	color: var(--muted);
+	cursor: pointer;
 }
 
 .date-col { width: 140px; }
@@ -442,6 +506,30 @@ button.primary {
 	grid-template-columns: 42% 58%;
 	height: 280px;
 	background: var(--bg-panel);
+}
+
+/* On phones the table is wider than the viewport (graph + readable columns).
+   Pin the details panel to the visible area and stack summary above files so
+   nothing is cut off behind the horizontal scroll. */
+@media (max-width: 560px) {
+	#cdv {
+		position: sticky;
+		left: 0;
+		width: 100vw;
+		grid-template-columns: 1fr;
+		grid-template-rows: auto auto;
+		height: auto;
+		max-height: 70vh;
+	}
+
+	#cdvSummary, #cdvFiles {
+		max-height: 35vh;
+	}
+
+	#cdvFiles {
+		border-left: 0;
+		border-top: 1px solid var(--border);
+	}
 }
 
 #cdvSummary, #cdvFiles {

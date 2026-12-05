@@ -170,23 +170,29 @@ export function renderGraph(
 		} else {
 			circle.setAttribute('fill', colour);
 		}
+		circle.addEventListener('click', (ev) => {
+			ev.stopPropagation();
+			onVertexClick(v.id, ev);
+		});
 		if (v.isStash && !v.isCurrent) {
 			circle.setAttribute('r', '4.5');
 			circle.setAttribute('class', 'stashOuter');
-			circle.setAttribute('fill', 'none');
+			circle.setAttribute('fill', 'var(--bg)');
 			circle.setAttribute('stroke', colour);
+			group.appendChild(circle);
 			const inner = document.createElementNS(SVG_NS, 'circle');
 			inner.setAttribute('cx', String(cx));
 			inner.setAttribute('cy', String(cy));
 			inner.setAttribute('r', '2');
 			inner.setAttribute('class', 'stashInner');
 			inner.setAttribute('fill', colour);
+			inner.addEventListener('click', (ev) => {
+				ev.stopPropagation();
+				onVertexClick(v.id, ev);
+			});
 			group.appendChild(inner);
+			continue;
 		}
-		circle.addEventListener('click', (ev) => {
-			ev.stopPropagation();
-			onVertexClick(v.id, ev);
-		});
 		group.appendChild(circle);
 	}
 	svg.appendChild(group);

@@ -19,10 +19,16 @@
 
 	let graphEl: SVGSVGElement | undefined = $state();
 	let rowsEl: HTMLTableSectionElement | undefined = $state();
+	let headTableEl: HTMLTableElement | undefined = $state();
+	let viewEl: HTMLDivElement | undefined = $state();
 	let cdvHeight = $state(0);
 	let loadError = $state('');
+	let expandedRefs = $state<string | null>(null);
 
 	const graphWidth = $derived(Math.max(app.layout?.graphWidth || 48, 88));
+	// Keep the description column readable even with many lanes or a narrow window;
+	// the table then scrolls horizontally and the header follows it.
+	const tableMinWidth = $derived(graphWidth + 560);
 	const expandAt = $derived(
 		app.selected.length && (app.details || app.compare)
 			? app.commits.findIndex((c) => c.hash === app.selected[0])
@@ -109,15 +115,22 @@
 		return ia <= ib ? { from: b, to: a } : { from: a, to: b };
 	}
 
+	// A slow details/compare response must never overwrite a newer selection.
+	let detailsToken = 0;
+
 	async function showDetails(hash: string) {
+		const token = ++detailsToken;
 		const details = await api(`/api/details?hash=${encodeURIComponent(hash)}`);
+		if (token !== detailsToken) return;
 		app.details = details;
 		app.compare = null;
 	}
 
 	async function showCompare(a: string, b: string) {
 		const { from, to } = orderHashes(a, b);
+		const token = ++detailsToken;
 		const cmp = await api(`/api/compare?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+		if (token !== detailsToken) return;
 		app.compare = cmp;
 		app.details = null;
 	}
@@ -149,12 +162,20 @@
 	}
 
 	function closeCdv() {
+		detailsToken++;
 		app.selected = [];
 		app.details = null;
 		app.compare = null;
 	}
 
 	function onTableClick(ev: MouseEvent) {
+		const more = (ev.target as HTMLElement).closest('.gitRef.more') as HTMLElement | null;
+		if (more) {
+			ev.stopPropagation();
+			const tr = more.closest('tr.commit') as HTMLElement | null;
+			expandedRefs = expandedRefs === tr?.dataset.hash ? null : tr?.dataset.hash ?? null;
+			return;
+		}
 		const parent = (ev.target as HTMLElement).closest('#cdvSummary .cdvParent') as HTMLElement | null;
 		if (parent?.dataset.hash) {
 			ev.stopPropagation();
@@ -168,7 +189,8 @@
 
 	function onTableContext(ev: MouseEvent) {
 		const ref = (ev.target as HTMLElement).closest('.gitRef') as HTMLElement | null;
-		if (ref) {
+		// The "+N" fold pill has no ref of its own: fall through to the commit menu.
+		if (ref && ref.dataset.refType !== 'more') {
 			ev.preventDefault();
 			const type = ref.dataset.refType;
 			const name = ref.dataset.name || '';
@@ -196,12 +218,31 @@
 		}, { at: expandAt, y: expandAt >= 0 ? cdvHeight || 280 : 0 });
 	}
 
+	// The header and the inline details row live outside the horizontally
+	// scrolling body, so follow its scrollLeft instead of drifting apart.
+	function syncScrollOffsets() {
+		const left = viewEl?.scrollLeft ?? 0;
+		if (headTableEl) headTableEl.style.transform = `translateX(${-left}px)`;
+		const cdv = viewEl?.querySelector<HTMLElement>('#cdv');
+		if (!cdv) return;
+		// On phones #cdv is pinned to the viewport; sticky alone stops at the
+		// cell edge, so shift it by the remaining distance.
+		const pinned = window.matchMedia('(max-width: 560px)').matches;
+		cdv.style.transform = pinned ? `translateX(${Math.max(0, left - graphWidth)}px)` : '';
+	}
+
 	$effect(() => {
 		app.layout;
 		app.commits;
 		expandAt;
 		cdvHeight;
 		tick().then(drawGraph);
+	});
+
+	$effect(() => {
+		expandAt;
+		graphWidth;
+		tick().then(syncScrollOffsets);
 	});
 
 	$effect(() => {
@@ -235,6 +276,9 @@
 		loadGraph().catch((err: unknown) => {
 			loadError = err instanceof Error ? err.message : String(err);
 		});
+		viewEl?.addEventListener('scroll', syncScrollOffsets, { passive: true });
+		window.addEventListener('resize', syncScrollOffsets);
+		syncScrollOffsets();
 		const onDocClick = (ev: MouseEvent) => {
 			const menu = document.getElementById('contextMenu');
 			if (menu && !menu.contains(ev.target as Node)) hideMenu();
@@ -287,6 +331,8 @@
 		document.addEventListener('click', onDocClick);
 		document.addEventListener('keydown', onKey);
 		return () => {
+			viewEl?.removeEventListener('scroll', syncScrollOffsets);
+			window.removeEventListener('resize', syncScrollOffsets);
 			document.removeEventListener('click', onDocClick);
 			document.removeEventListener('keydown', onKey);
 		};
@@ -373,7 +419,7 @@
 	</div>
 	<div id="errorBanner" hidden={!overlays.error} role="alert" aria-live="polite">{overlays.error}</div>
 	<div id="tableHead">
-		<table>
+		<table bind:this={headTableEl} style="min-width:{tableMinWidth}px">
 			<colgroup>
 				<col id="graphCol" class="graph-col" style="width:{graphWidth}px">
 				<col>
@@ -392,10 +438,10 @@
 			</thead>
 		</table>
 	</div>
-	<div id="view">
+	<div id="view" bind:this={viewEl}>
 		<svg id="commitGraph" xmlns="http://www.w3.org/2000/svg" bind:this={graphEl}></svg>
 		<div id="commitTable" role="presentation" onclick={onTableClick} oncontextmenu={onTableContext}>
-			<table>
+			<table style="min-width:{tableMinWidth}px">
 				<colgroup>
 					<col class="graph-col" style="width:{graphWidth}px">
 					<col>
@@ -406,6 +452,8 @@
 				<tbody id="commitRows" bind:this={rowsEl}>
 					{#if loadError}
 						<tr><td colspan="5" class="empty">{loadError}</td></tr>
+					{:else if app.commits.length === 0}
+						<tr><td colspan="5" class="empty">{t('table.empty')}</td></tr>
 					{:else}
 						{#each app.commits as commit, i (commit.hash)}
 							{@const v = app.layout?.vertices[i]}
@@ -433,7 +481,7 @@
 										{#if commit.hash === app.head}
 											<span class="commitHeadDot" style="--git-graph-color:{colourVar(colourIndex)}"></span>
 										{/if}
-										{@html refHtml(commit, colourIndex)}
+										<span class="refs" class:expanded={expandedRefs === commit.hash}>{@html refHtml(commit, colourIndex, expandedRefs === commit.hash)}</span>
 										<span class="text">{rowMessage(commit)}</span>
 									</span>
 								</td>

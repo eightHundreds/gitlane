@@ -25,9 +25,12 @@ export function combinedRefs(commit: Commit) {
 	return { combined, remotes };
 }
 
-export function refHtml(commit: Commit, colourIndex: number) {
+const MAX_VISIBLE_REFS = 3;
+
+export function refHtml(commit: Commit, colourIndex: number, expanded = false) {
 	const { combined, remotes } = combinedRefs(commit);
-	let html = '';
+	const pills: string[] = [];
+	const names: string[] = [];
 	for (const name of commit.heads || []) {
 		const active = name === app.branch;
 		const rem = (combined[name] || [])
@@ -36,16 +39,41 @@ export function refHtml(commit: Commit, colourIndex: number) {
 				return `<span class="gitRef gitRefHeadRemote" data-ref-type="remote" data-name="${escapeHtml(full)}">${escapeHtml(r)}</span>`;
 			})
 			.join('');
-		html += `<span class="gitRef head${active ? ' active' : ''}" data-ref-type="head" data-name="${escapeHtml(name)}" style="--git-graph-color:${colourVar(colourIndex)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(name)}</span>${rem}</span>`;
+		pills.push(
+			`<span class="gitRef head${active ? ' active' : ''}" data-ref-type="head" data-name="${escapeHtml(name)}" style="--git-graph-color:${colourVar(colourIndex)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(name)}</span>${rem}</span>`
+		);
+		names.push(name);
 	}
 	for (const name of remotes) {
-		html += `<span class="gitRef remote" data-ref-type="remote" data-name="${escapeHtml(name)}" style="--git-graph-color:${colourVar(colourIndex)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(name)}</span></span>`;
+		pills.push(
+			`<span class="gitRef remote" data-ref-type="remote" data-name="${escapeHtml(name)}" style="--git-graph-color:${colourVar(colourIndex)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(name)}</span></span>`
+		);
+		names.push(name);
 	}
 	for (const tag of commit.tags || []) {
-		html += `<span class="gitRef tag" data-ref-type="tag" data-name="${escapeHtml(tag.name)}" data-annotated="${tag.annotated ? '1' : '0'}">${ICON_TAG}<span class="gitRefName">${escapeHtml(tag.name)}</span></span>`;
+		pills.push(
+			`<span class="gitRef tag" data-ref-type="tag" data-name="${escapeHtml(tag.name)}" data-annotated="${tag.annotated ? '1' : '0'}">${ICON_TAG}<span class="gitRefName">${escapeHtml(tag.name)}</span></span>`
+		);
+		names.push(tag.name);
 	}
 	if (commit.stash) {
-		html += `<span class="gitRef stash" data-ref-type="stash" data-name="${escapeHtml(commit.stash.selector)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(commit.stash.selector)}</span></span>`;
+		pills.push(
+			`<span class="gitRef stash" data-ref-type="stash" data-name="${escapeHtml(commit.stash.selector)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(commit.stash.selector)}</span></span>`
+		);
+		names.push(commit.stash.selector);
 	}
-	return html;
+	// A commit with a dozen refs would otherwise shrink every pill to a few unreadable
+	// pixels; show the first few and fold the rest into a "+N" pill.
+	if (pills.length <= MAX_VISIBLE_REFS) return pills.join('');
+	const hidden = names.slice(MAX_VISIBLE_REFS);
+	if (expanded) {
+		return (
+			pills.join('') +
+			`<span class="gitRef more" data-ref-type="more" data-expanded="1" title="${escapeHtml(hidden.join('\n'))}"><span class="gitRefName">−</span></span>`
+		);
+	}
+	return (
+		pills.slice(0, MAX_VISIBLE_REFS).join('') +
+		`<span class="gitRef more" data-ref-type="more" title="${escapeHtml(hidden.join('\n'))}"><span class="gitRefName">+${hidden.length}</span></span>`
+	);
 }
