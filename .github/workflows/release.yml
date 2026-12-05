@@ -60,9 +60,13 @@ jobs:
           if [ "${{ steps.npm.outcome }}" = "success" ]; then
             exit 0
           fi
-          if npm view "gitlane@${VERSION}" version >/dev/null 2>&1; then
-            echo "gitlane@${VERSION} is on npm"
-            exit 0
-          fi
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if npm view "gitlane@${VERSION}" version >/dev/null 2>&1; then
+              echo "gitlane@${VERSION} is on npm"
+              exit 0
+            fi
+            echo "Registry has not caught up with gitlane@${VERSION} yet (attempt ${attempt}/10)"
+            sleep 6
+          done
           echo "npm publish failed. Use an npm Automation token (not a Publish token that requires OTP)."
           exit 1
