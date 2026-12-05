@@ -4,6 +4,7 @@ import type { Commit, FileChange } from '@gitlane/types';
 import { api } from './api';
 import { openDiff, openFileAtRevision } from './diff';
 import { abbrev, copyText, formatDate } from './format';
+import { t } from './i18n.svelte';
 import { fieldChecked, fieldValue, promptDialog, showError, showMenu } from './overlays.svelte';
 import { mutateAndReload } from './reload';
 import { app } from './state.svelte';
@@ -28,10 +29,10 @@ function remoteSelect(id: string, emptyLabel?: string | null) {
 
 function mergeDialog(ref: string, label = ref) {
 	promptDialog({
-		title: 'Merge',
-		bodyHtml: `<p>Merge ${escapeHtml(label)} into the current branch?</p>
-			<label><input id="mgNoff" type="checkbox"> Create a merge commit even if fast-forward</label>
-			<label><input id="mgSquash" type="checkbox"> Squash</label>`,
+		title: t('dlg.merge.title'),
+		bodyHtml: `<p>${escapeHtml(t('dlg.merge.body', { label }))}</p>
+			<label><input id="mgNoff" type="checkbox"> ${escapeHtml(t('dlg.merge.noFastForward'))}</label>
+			<label><input id="mgSquash" type="checkbox"> ${escapeHtml(t('dlg.merge.squash'))}</label>`,
 		onOk: async () =>
 			mutateAndReload('merge', {
 				ref,
@@ -43,19 +44,19 @@ function mergeDialog(ref: string, label = ref) {
 
 function rebaseDialog(ref: string, label = ref) {
 	promptDialog({
-		title: 'Rebase',
-		bodyHtml: `<p>Rebase the current branch onto ${escapeHtml(label)}?</p>`,
+		title: t('dlg.rebase.title'),
+		bodyHtml: `<p>${escapeHtml(t('dlg.rebase.body', { label }))}</p>`,
 		onOk: async () => mutateAndReload('rebase', { ref })
 	});
 }
 
 function resetDialog(hash: string) {
 	promptDialog({
-		title: 'Reset',
-		bodyHtml: `<p>Reset current branch to ${escapeHtml(abbrev(hash))}</p>
-			<label><input type="radio" name="rsMode" value="soft"> Soft</label>
-			<label><input type="radio" name="rsMode" value="mixed" checked> Mixed</label>
-			<label><input type="radio" name="rsMode" value="hard"> Hard</label>`,
+		title: t('dlg.reset.title'),
+		bodyHtml: `<p>${escapeHtml(t('dlg.reset.body', { hash: abbrev(hash) }))}</p>
+			<label><input type="radio" name="rsMode" value="soft"> ${escapeHtml(t('dlg.reset.soft'))}</label>
+			<label><input type="radio" name="rsMode" value="mixed" checked> ${escapeHtml(t('dlg.reset.mixed'))}</label>
+			<label><input type="radio" name="rsMode" value="hard"> ${escapeHtml(t('dlg.reset.hard'))}</label>`,
 		onOk: async () => {
 			const mode = document.querySelector('input[name="rsMode"]:checked')?.value || 'mixed';
 			await mutateAndReload('reset', { hash, mode });
@@ -65,9 +66,9 @@ function resetDialog(hash: string) {
 
 function createBranchDialog(commitHash: string) {
 	promptDialog({
-		title: 'Create branch',
-		bodyHtml: `<label>Name</label><input id="branchName" type="text" autofocus>
-			<label><input id="branchCheckout" type="checkbox"> Checkout after create</label>`,
+		title: t('dlg.createBranch.title'),
+		bodyHtml: `<label>${escapeHtml(t('dlg.createBranch.name'))}</label><input id="branchName" type="text" autofocus>
+			<label><input id="branchCheckout" type="checkbox"> ${escapeHtml(t('dlg.createBranch.checkout'))}</label>`,
 		onOk: async () => {
 			const name = fieldValue('branchName').trim();
 			if (!name) return;
@@ -103,18 +104,18 @@ export function openCommitMenu(ev: MouseEvent, commit: Commit) {
 	const target = checkoutTargetFor(commit);
 	const checkoutLabel =
 		commit.heads && commit.heads.includes(target)
-			? `Checkout branch "${target}"`
-			: `Checkout commit ${abbrev(target)}`;
+			? t('menu.checkoutBranch', { name: target || '' })
+			: t('menu.checkoutCommit', { hash: abbrev(target) });
 	const isMerge = (commit.parents || []).length > 1;
 	showMenu(ev.clientX, ev.clientY, [
 		{
-			label: 'Add tag…',
+			label: t('menu.addTag'),
 			run: () => {
 				promptDialog({
-					title: 'Add tag',
-					bodyHtml: `<label>Name</label><input id="tagName" type="text" autofocus>
-						<label>Message (annotated)</label><input id="tagMessage" type="text">
-						<label><input id="tagAnnotated" type="checkbox" checked> Annotated tag</label>`,
+					title: t('dlg.addTag.title'),
+					bodyHtml: `<label>${escapeHtml(t('dlg.addTag.name'))}</label><input id="tagName" type="text" autofocus>
+						<label>${escapeHtml(t('dlg.addTag.message'))}</label><input id="tagMessage" type="text">
+						<label><input id="tagAnnotated" type="checkbox" checked> ${escapeHtml(t('dlg.addTag.annotated'))}</label>`,
 					onOk: async () => {
 						const name = fieldValue('tagName').trim();
 						if (!name) return;
@@ -129,20 +130,20 @@ export function openCommitMenu(ev: MouseEvent, commit: Commit) {
 				queueMicrotask(() => document.getElementById('tagName')?.focus());
 			}
 		},
-		{ label: 'Create branch…', run: () => createBranchDialog(commit.hash) },
+		{ label: t('menu.createBranch'), run: () => createBranchDialog(commit.hash) },
 		{ separator: true },
 		{
 			label: checkoutLabel,
 			run: runOrError(() => mutateAndReload('checkout', { target }))
 		},
 		{
-			label: 'Cherry pick…',
+			label: t('menu.cherryPick'),
 			run: () => {
 				promptDialog({
-					title: 'Cherry pick',
-					bodyHtml: `${isMerge ? `<label>Parent index</label><input id="cpParent" type="number" min="1" value="1">` : ''}
-						<label><input id="cpOrigin" type="checkbox"> Record origin</label>
-						<label><input id="cpNoCommit" type="checkbox"> No commit</label>`,
+					title: t('dlg.cherryPick.title'),
+					bodyHtml: `${isMerge ? `<label>${escapeHtml(t('dlg.cherryPick.parentIndex'))}</label><input id="cpParent" type="number" min="1" value="1">` : ''}
+						<label><input id="cpOrigin" type="checkbox"> ${escapeHtml(t('dlg.cherryPick.recordOrigin'))}</label>
+						<label><input id="cpNoCommit" type="checkbox"> ${escapeHtml(t('dlg.cherryPick.noCommit'))}</label>`,
 					onOk: async () => {
 						await mutateAndReload('cherryPick', {
 							hash: commit.hash,
@@ -155,13 +156,13 @@ export function openCommitMenu(ev: MouseEvent, commit: Commit) {
 			}
 		},
 		{
-			label: 'Revert…',
+			label: t('menu.revert'),
 			run: () => {
 				promptDialog({
-					title: 'Revert commit',
+					title: t('dlg.revert.title'),
 					bodyHtml: isMerge
-						? `<label>Parent index</label><input id="rvParent" type="number" min="1" value="1"><p>Revert merge ${abbrev(commit.hash)}?</p>`
-						: `<p>Revert ${abbrev(commit.hash)}?</p>`,
+						? `<label>${escapeHtml(t('dlg.revert.parentIndex'))}</label><input id="rvParent" type="number" min="1" value="1"><p>${escapeHtml(t('dlg.revert.mergeBody', { hash: abbrev(commit.hash) }))}</p>`
+						: `<p>${escapeHtml(t('dlg.revert.body', { hash: abbrev(commit.hash) }))}</p>`,
 					onOk: async () => {
 						await mutateAndReload('revert', {
 							hash: commit.hash,
@@ -172,43 +173,43 @@ export function openCommitMenu(ev: MouseEvent, commit: Commit) {
 			}
 		},
 		{
-			label: 'Drop commit…',
+			label: t('menu.dropCommit'),
 			run: () => {
 				promptDialog({
-					title: 'Drop commit',
-					bodyHtml: `<p>Permanently drop ${abbrev(commit.hash)} from the current branch?</p>`,
+					title: t('dlg.dropCommit.title'),
+					bodyHtml: `<p>${escapeHtml(t('dlg.dropCommit.body', { hash: abbrev(commit.hash) }))}</p>`,
 					onOk: async () => mutateAndReload('dropCommit', { hash: commit.hash })
 				});
 			}
 		},
 		{ separator: true },
 		{
-			label: 'Merge into current branch…',
+			label: t('menu.mergeIntoCurrent'),
 			run: () => mergeDialog(commit.hash, abbrev(commit.hash))
 		},
 		{
-			label: 'Rebase current branch on this commit…',
+			label: t('menu.rebaseOntoCommit'),
 			run: () => rebaseDialog(commit.hash, abbrev(commit.hash))
 		},
 		{
-			label: 'Reset current branch to this commit…',
+			label: t('menu.resetToCommit'),
 			run: () => resetDialog(commit.hash)
 		},
 		{ separator: true },
-		{ label: 'Copy commit hash', run: () => copyText(commit.hash, 'hash') },
-		{ label: 'Copy commit subject', run: () => copyText(commit.message, 'subject') }
+		{ label: t('menu.copyCommitHash'), run: () => copyText(commit.hash, t('copy.hash')) },
+		{ label: t('menu.copyCommitSubject'), run: () => copyText(commit.message, t('copy.subject')) }
 	]);
 }
 
 export function openUncommittedMenu(ev: MouseEvent) {
 	showMenu(ev.clientX, ev.clientY, [
 		{
-			label: 'Stash uncommitted changes…',
+			label: t('menu.stashUncommitted'),
 			run: () => {
 				promptDialog({
-					title: 'Stash',
-					bodyHtml: `<label>Message</label><input id="stMsg" type="text">
-						<label><input id="stUntracked" type="checkbox" checked> Include untracked</label>`,
+					title: t('dlg.stash.title'),
+					bodyHtml: `<label>${escapeHtml(t('dlg.stash.message'))}</label><input id="stMsg" type="text">
+						<label><input id="stUntracked" type="checkbox" checked> ${escapeHtml(t('dlg.stash.includeUntracked'))}</label>`,
 					onOk: async () =>
 						mutateAndReload('stash', {
 							message: fieldValue('stMsg').trim(),
@@ -218,12 +219,12 @@ export function openUncommittedMenu(ev: MouseEvent) {
 			}
 		},
 		{
-			label: 'Reset uncommitted changes…',
+			label: t('menu.resetUncommitted'),
 			run: () => {
 				promptDialog({
-					title: 'Reset uncommitted',
-					bodyHtml: `<label><input type="radio" name="rsu" value="mixed" checked> Mixed</label>
-						<label><input type="radio" name="rsu" value="hard"> Hard</label>`,
+					title: t('dlg.resetUncommitted.title'),
+					bodyHtml: `<label><input type="radio" name="rsu" value="mixed" checked> ${escapeHtml(t('dlg.reset.mixed'))}</label>
+						<label><input type="radio" name="rsu" value="hard"> ${escapeHtml(t('dlg.reset.hard'))}</label>`,
 					onOk: async () =>
 						mutateAndReload('resetUncommitted', {
 							mode: document.querySelector('input[name="rsu"]:checked')?.value || 'mixed'
@@ -232,11 +233,11 @@ export function openUncommittedMenu(ev: MouseEvent) {
 			}
 		},
 		{
-			label: 'Clean untracked files…',
+			label: t('menu.cleanUntracked'),
 			run: () => {
 				promptDialog({
-					title: 'Clean',
-					bodyHtml: `<p>Delete untracked files?</p><label><input id="clDirs" type="checkbox" checked> Include directories</label>`,
+					title: t('dlg.clean.title'),
+					bodyHtml: `<p>${escapeHtml(t('dlg.clean.body'))}</p><label><input id="clDirs" type="checkbox" checked> ${escapeHtml(t('dlg.clean.includeDirs'))}</label>`,
 					onOk: async () => mutateAndReload('clean', { directories: fieldChecked('clDirs') })
 				});
 			}
@@ -248,11 +249,11 @@ export function openStashMenu(ev: MouseEvent, commit: Commit) {
 	const selector = commit.stash!.selector;
 	showMenu(ev.clientX, ev.clientY, [
 		{
-			label: 'Apply stash…',
+			label: t('menu.applyStash'),
 			run: () => {
 				promptDialog({
-					title: 'Apply stash',
-					bodyHtml: `<label><input id="stIdx" type="checkbox"> Reinstate index</label>`,
+					title: t('dlg.applyStash.title'),
+					bodyHtml: `<label><input id="stIdx" type="checkbox"> ${escapeHtml(t('dlg.applyStash.reinstateIndex'))}</label>`,
 					onOk: async () =>
 						mutateAndReload('stashApply', {
 							selector,
@@ -262,31 +263,31 @@ export function openStashMenu(ev: MouseEvent, commit: Commit) {
 			}
 		},
 		{
-			label: 'Pop stash…',
+			label: t('menu.popStash'),
 			run: () => {
 				promptDialog({
-					title: 'Pop stash',
-					bodyHtml: `<p>Pop ${escapeHtml(selector)}?</p>`,
+					title: t('dlg.popStash.title'),
+					bodyHtml: `<p>${escapeHtml(t('dlg.popStash.body', { selector }))}</p>`,
 					onOk: async () => mutateAndReload('stashPop', { selector })
 				});
 			}
 		},
 		{
-			label: 'Drop stash…',
+			label: t('menu.dropStash'),
 			run: () => {
 				promptDialog({
-					title: 'Drop stash',
-					bodyHtml: `<p>Drop ${escapeHtml(selector)}?</p>`,
+					title: t('dlg.dropStash.title'),
+					bodyHtml: `<p>${escapeHtml(t('dlg.dropStash.body', { selector }))}</p>`,
 					onOk: async () => mutateAndReload('stashDrop', { selector })
 				});
 			}
 		},
 		{
-			label: 'Create branch from stash…',
+			label: t('menu.branchFromStash'),
 			run: () => {
 				promptDialog({
-					title: 'Branch from stash',
-					bodyHtml: `<label>Name</label><input id="stBranch" type="text" autofocus>`,
+					title: t('dlg.stashBranch.title'),
+					bodyHtml: `<label>${escapeHtml(t('dlg.stashBranch.name'))}</label><input id="stBranch" type="text" autofocus>`,
 					onOk: async () => {
 						const name = fieldValue('stBranch').trim();
 						if (!name) return;
@@ -296,19 +297,19 @@ export function openStashMenu(ev: MouseEvent, commit: Commit) {
 			}
 		},
 		{ separator: true },
-		{ label: 'Copy stash name', run: () => copyText(selector, 'stash') }
+		{ label: t('menu.copyStashName'), run: () => copyText(selector, t('copy.stash')) }
 	]);
 }
 
 export function openHeadMenu(ev: MouseEvent, name: string) {
 	showMenu(ev.clientX, ev.clientY, [
-		{ label: `Checkout branch "${name}"`, run: runOrError(() => mutateAndReload('checkout', { target: name })) },
+		{ label: t('menu.checkoutBranch', { name }), run: runOrError(() => mutateAndReload('checkout', { target: name })) },
 		{
-			label: 'Rename branch…',
+			label: t('menu.renameBranch'),
 			run: () => {
 				promptDialog({
-					title: 'Rename branch',
-					bodyHtml: `<label>New name</label><input id="rnName" type="text" value="${escapeHtml(name)}">`,
+					title: t('dlg.renameBranch.title'),
+					bodyHtml: `<label>${escapeHtml(t('dlg.renameBranch.newName'))}</label><input id="rnName" type="text" value="${escapeHtml(name)}">`,
 					onOk: async () => {
 						const newName = fieldValue('rnName').trim();
 						if (!newName) return;
@@ -318,28 +319,28 @@ export function openHeadMenu(ev: MouseEvent, name: string) {
 			}
 		},
 		{
-			label: 'Delete branch…',
+			label: t('menu.deleteBranch'),
 			run: () => {
 				promptDialog({
-					title: 'Delete branch',
-					bodyHtml: `<p>Delete ${escapeHtml(name)}?</p><label><input id="delForce" type="checkbox"> Force delete</label>`,
+					title: t('dlg.deleteBranch.title'),
+					bodyHtml: `<p>${escapeHtml(t('dlg.deleteBranch.body', { name }))}</p><label><input id="delForce" type="checkbox"> ${escapeHtml(t('dlg.deleteBranch.force'))}</label>`,
 					onOk: async () =>
 						mutateAndReload('deleteBranch', { name, force: fieldChecked('delForce') })
 				});
 			}
 		},
-		{ label: 'Merge into current branch…', run: () => mergeDialog(name) },
-		{ label: 'Rebase current branch on this branch…', run: () => rebaseDialog(name) },
+		{ label: t('menu.mergeIntoCurrent'), run: () => mergeDialog(name) },
+		{ label: t('menu.rebaseOntoBranch'), run: () => rebaseDialog(name) },
 		...(app.remotes.length
 			? [
 					{
-						label: 'Push branch…',
+						label: t('menu.pushBranch'),
 						run: () => {
 							promptDialog({
-								title: 'Push branch',
-								bodyHtml: `<label>Remote</label>${remoteSelect('pushRemote')}
-									<label><input id="pushUp" type="checkbox" checked> Set upstream</label>
-									<label><input id="pushForce" type="checkbox"> Force</label>`,
+								title: t('dlg.pushBranch.title'),
+								bodyHtml: `<label>${escapeHtml(t('dlg.pushBranch.remote'))}</label>${remoteSelect('pushRemote')}
+									<label><input id="pushUp" type="checkbox" checked> ${escapeHtml(t('dlg.pushBranch.setUpstream'))}</label>
+									<label><input id="pushForce" type="checkbox"> ${escapeHtml(t('dlg.pushBranch.force'))}</label>`,
 								onOk: async () =>
 									mutateAndReload('pushBranch', {
 										name,
@@ -353,7 +354,7 @@ export function openHeadMenu(ev: MouseEvent, name: string) {
 				]
 			: []),
 		{ separator: true },
-		{ label: 'Copy branch name', run: () => copyText(name, 'branch') }
+		{ label: t('menu.copyBranchName'), run: () => copyText(name, t('copy.branch')) }
 	]);
 }
 
@@ -363,26 +364,26 @@ export function openRemoteMenu(ev: MouseEvent, fullName: string) {
 	const branch = slash >= 0 ? fullName.slice(slash + 1) : fullName;
 	showMenu(ev.clientX, ev.clientY, [
 		{
-			label: `Checkout "${fullName}"…`,
+			label: t('menu.checkoutRemote', { name: fullName }),
 			run: runOrError(() => mutateAndReload('checkout', { target: fullName }))
 		},
 		{
-			label: 'Delete remote branch…',
+			label: t('menu.deleteRemoteBranch'),
 			run: () => {
 				promptDialog({
-					title: 'Delete remote branch',
-					bodyHtml: `<p>Delete ${escapeHtml(fullName)}?</p>`,
+					title: t('dlg.deleteRemoteBranch.title'),
+					bodyHtml: `<p>${escapeHtml(t('dlg.deleteRemoteBranch.body', { name: fullName }))}</p>`,
 					onOk: async () => mutateAndReload('deleteRemoteBranch', { remote, name: branch })
 				});
 			}
 		},
 		{
-			label: 'Fetch into local branch…',
+			label: t('menu.fetchIntoLocal'),
 			run: () => {
 				promptDialog({
-					title: 'Fetch into local',
-					bodyHtml: `<label>Local branch</label><input id="filLocal" type="text" value="${escapeHtml(branch)}">
-						<label><input id="filForce" type="checkbox"> Force</label>`,
+					title: t('dlg.fetchIntoLocal.title'),
+					bodyHtml: `<label>${escapeHtml(t('dlg.fetchIntoLocal.localBranch'))}</label><input id="filLocal" type="text" value="${escapeHtml(branch)}">
+						<label><input id="filForce" type="checkbox"> ${escapeHtml(t('dlg.fetchIntoLocal.force'))}</label>`,
 					onOk: async () =>
 						mutateAndReload('fetchIntoLocal', {
 							remote,
@@ -393,15 +394,15 @@ export function openRemoteMenu(ev: MouseEvent, fullName: string) {
 				});
 			}
 		},
-		{ label: 'Merge into current branch…', run: () => mergeDialog(fullName) },
+		{ label: t('menu.mergeIntoCurrent'), run: () => mergeDialog(fullName) },
 		{
-			label: 'Pull into current branch…',
+			label: t('menu.pullIntoCurrent'),
 			run: () => {
 				promptDialog({
-					title: 'Pull',
-					bodyHtml: `<p>Pull ${escapeHtml(fullName)}?</p>
-						<label><input id="plNoff" type="checkbox"> No fast-forward</label>
-						<label><input id="plSquash" type="checkbox"> Squash</label>`,
+					title: t('dlg.pull.title'),
+					bodyHtml: `<p>${escapeHtml(t('dlg.pull.body', { name: fullName }))}</p>
+						<label><input id="plNoff" type="checkbox"> ${escapeHtml(t('dlg.pull.noFastForward'))}</label>
+						<label><input id="plSquash" type="checkbox"> ${escapeHtml(t('dlg.pull.squash'))}</label>`,
 					onOk: async () =>
 						mutateAndReload('pull', {
 							remote,
@@ -413,7 +414,7 @@ export function openRemoteMenu(ev: MouseEvent, fullName: string) {
 			}
 		},
 		{ separator: true },
-		{ label: 'Copy branch name', run: () => copyText(fullName, 'branch') }
+		{ label: t('menu.copyBranchName'), run: () => copyText(fullName, t('copy.branch')) }
 	]);
 }
 
@@ -422,14 +423,14 @@ export function openTagMenu(ev: MouseEvent, name: string, annotated: boolean) {
 		...(annotated
 			? [
 					{
-						label: 'View details',
+						label: t('menu.viewDetails'),
 						run: async () => {
 							try {
 								const details = await api(`/api/tag?name=${encodeURIComponent(name)}`);
 								promptDialog({
-									title: `Tag ${name}`,
+									title: t('dlg.tag.title', { name }),
 									bodyHtml: `<pre>${escapeHtml(
-										`Object: ${details.tagHash}\nCommit: ${details.commitHash}\nTagger: ${details.tagger} <${details.email}>\nDate: ${formatDate(details.date)}\n\n${details.message}`
+										`${t('dlg.tag.object')}${details.tagHash}\n${t('dlg.tag.commit')}${details.commitHash}\n${t('dlg.tag.tagger')}${details.tagger} <${details.email}>\n${t('dlg.tag.date')}${formatDate(details.date)}\n\n${details.message}`
 									)}</pre>`,
 									onOk: async () => {}
 								});
@@ -441,12 +442,12 @@ export function openTagMenu(ev: MouseEvent, name: string, annotated: boolean) {
 				]
 			: []),
 		{
-			label: 'Delete tag…',
+			label: t('menu.deleteTag'),
 			run: () => {
 				promptDialog({
-					title: 'Delete tag',
-					bodyHtml: `<p>Delete tag ${escapeHtml(name)}?</p>
-						${app.remotes.length ? `<label>Also delete on remote</label>${remoteSelect('delTagRemote', '(local only)')}` : ''}`,
+					title: t('dlg.deleteTag.title'),
+					bodyHtml: `<p>${escapeHtml(t('dlg.deleteTag.body', { name }))}</p>
+						${app.remotes.length ? `<label>${escapeHtml(t('dlg.deleteTag.alsoRemote'))}</label>${remoteSelect('delTagRemote', t('dlg.deleteTag.localOnly'))}` : ''}`,
 					onOk: async () =>
 						mutateAndReload('deleteTag', {
 							name,
@@ -458,11 +459,11 @@ export function openTagMenu(ev: MouseEvent, name: string, annotated: boolean) {
 		...(app.remotes.length
 			? [
 					{
-						label: 'Push tag…',
+						label: t('menu.pushTag'),
 						run: () => {
 							promptDialog({
-								title: 'Push tag',
-								bodyHtml: `<label>Remote</label>${remoteSelect('pushTagRemote')}`,
+								title: t('dlg.pushTag.title'),
+								bodyHtml: `<label>${escapeHtml(t('dlg.pushTag.remote'))}</label>${remoteSelect('pushTagRemote')}`,
 								onOk: async () =>
 									mutateAndReload('pushTag', {
 										name,
@@ -474,17 +475,17 @@ export function openTagMenu(ev: MouseEvent, name: string, annotated: boolean) {
 				]
 			: []),
 		{ separator: true },
-		{ label: 'Copy tag name', run: () => copyText(name, 'tag') }
+		{ label: t('menu.copyTagName'), run: () => copyText(name, t('copy.tag')) }
 	]);
 }
 
 export function openFileMenu(ev: MouseEvent, file: FileChange, fromHash: string | null, toHash: string | null) {
 	showMenu(ev.clientX, ev.clientY, [
-		{ label: 'View diff', run: () => openDiff(file, fromHash, toHash) },
+		{ label: t('menu.viewDiff'), run: () => openDiff(file, fromHash, toHash) },
 		{
-			label: 'View file at this revision',
+			label: t('menu.viewFileAtRevision'),
 			run: () => openFileAtRevision(file, toHash)
 		},
-		{ label: 'Copy file path', run: () => copyText(file.newFilePath, 'path') }
+		{ label: t('menu.copyFilePath'), run: () => copyText(file.newFilePath, t('copy.path')) }
 	]);
 }

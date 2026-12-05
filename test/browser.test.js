@@ -518,4 +518,80 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			await browser.close();
 		}
 	});
+	it('switches the whole UI between English and Chinese and remembers the choice', async (t) => {
+		if (!chromium) {
+			t.skip('playwright is not installed');
+			return;
+		}
+		let browser;
+		try {
+			browser = await chromium.launch({ headless: true });
+		} catch (err) {
+			t.skip(`chromium unavailable: ${err.message}`);
+			return;
+		}
+		const page = await graphPage(browser);
+		try {
+			await page.goto(listening.url, { waitUntil: 'networkidle' });
+			await page.waitForSelector('tr.commit', { timeout: 10000 });
+
+			const english = await page.evaluate(() => ({
+				lang: document.documentElement.lang,
+				headers: [...document.querySelectorAll('#tableHead th')].map((th) => th.textContent),
+				find: document.getElementById('findBtn')?.textContent,
+				theme: document.getElementById('themeBtn')?.textContent
+			}));
+			assert.equal(english.lang, 'en');
+			assert.deepEqual(english.headers, ['Graph', 'Description', 'Date', 'Author', 'Commit']);
+			assert.equal(english.find, 'Find');
+
+			await page.selectOption('#langSelect', 'zh-CN');
+			await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+			const chinese = await page.evaluate(() => ({
+				headers: [...document.querySelectorAll('#tableHead th')].map((th) => th.textContent),
+				find: document.getElementById('findBtn')?.textContent,
+				refresh: document.getElementById('refreshBtn')?.textContent,
+				loadMore: document.getElementById('loadMoreBtn')?.textContent,
+				stored: localStorage.getItem('gitlane-locale')
+			}));
+			assert.deepEqual(chinese.headers, ['图', '说明', '日期', '作者', '提交']);
+			assert.equal(chinese.find, '查找');
+			assert.equal(chinese.refresh, '刷新');
+			assert.equal(chinese.loadMore, '加载更多提交');
+			assert.equal(chinese.stored, 'zh-CN');
+
+			await page.locator('tr.commit', { hasText: 'add feature work' }).click({ button: 'right' });
+			const menu = await page.locator('#contextMenu button').allInnerTexts();
+			assert.ok(menu.some((l) => l.includes('添加标签')), `commit menu not localized: ${menu.join(' | ')}`);
+			await page.keyboard.press('Escape');
+
+			await page.locator('tr.commit', { hasText: 'add feature work' }).click();
+			await page.waitForSelector('#cdvFiles .file-row', { timeout: 8000 });
+			const panel = await page.evaluate(() => ({
+				title: document.querySelector('#cdvSummary h3')?.textContent,
+				list: document.getElementById('cdvViewList')?.textContent,
+				tree: document.getElementById('cdvViewTree')?.textContent
+			}));
+			assert.equal(panel.title, '提交详情');
+			assert.equal(panel.list, '列表');
+			assert.equal(panel.tree, '树形');
+
+			await page.reload({ waitUntil: 'networkidle' });
+			await page.waitForSelector('tr.commit', { timeout: 10000 });
+			const afterReload = await page.evaluate(() => ({
+				lang: document.documentElement.lang,
+				selected: document.getElementById('langSelect')?.value,
+				firstHeader: document.querySelector('#tableHead th')?.textContent
+			}));
+			assert.equal(afterReload.lang, 'zh-CN');
+			assert.equal(afterReload.selected, 'zh-CN');
+			assert.equal(afterReload.firstHeader, '图');
+
+			await page.selectOption('#langSelect', 'en');
+			await page.waitForFunction(() => document.documentElement.lang === 'en');
+			assert.equal(await page.locator('#tableHead th').first().innerText(), 'Graph');
+		} finally {
+			await browser.close();
+		}
+	});
 });

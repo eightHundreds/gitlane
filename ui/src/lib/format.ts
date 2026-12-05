@@ -1,5 +1,6 @@
 import { GRAPH_COLOURS, UNCOMMITTED } from '@gitlane/constants';
 import { escapeHtml } from '@gitlane/escape';
+import { t } from './i18n.svelte';
 import { clearError, showError } from './overlays.svelte';
 
 export function abbrev(hash: string | null | undefined) {
@@ -35,6 +36,6 @@ export async function copyText(text: string, label?: string) {
 		await navigator.clipboard.writeText(text);
 		clearError();
 	} catch {
-		showError(`Could not copy ${label || 'text'}`);
+		showError(t('error.copyFailed', { label: label || t('copy.text') }));
 	}
 }

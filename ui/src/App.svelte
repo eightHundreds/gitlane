@@ -2,12 +2,14 @@
 	import { onMount, tick } from 'svelte';
 	import { GRAPH_COLOURS, DEFAULT_MAX_COMMITS, LOAD_MORE_COMMITS, UNCOMMITTED } from '@gitlane/constants';
 	import { escapeHtml } from '@gitlane/escape';
+	import { LOCALES, LOCALE_LABELS } from '@gitlane/i18n';
 	import type { Commit } from '@gitlane/types';
 	import { api } from './lib/api';
 	import CdvPanel from './lib/CdvPanel.svelte';
-	import { bindDiffOverlay, closeDiff, handleDiffEscape, isDiffDrawerOpen } from './lib/diff';
+	import { bindDiffOverlay, closeDiff, handleDiffEscape, isDiffDrawerOpen, refreshDiffLabels } from './lib/diff';
 	import { abbrev, colourVar, formatDate } from './lib/format';
 	import { renderGraph } from './lib/graph';
+	import { i18n, initLocale, setLocale, t } from './lib/i18n.svelte';
 	import { openCommitMenu, openHeadMenu, openRemoteMenu, openStashMenu, openTagMenu } from './lib/menus';
 	import { closeDialog, hideMenu, overlays } from './lib/overlays.svelte';
 	import { refHtml } from './lib/refs';
@@ -36,6 +38,7 @@
 	function commitSearchBlob(commit: Commit) {
 		return [
 			commit.message,
+			rowMessage(commit),
 			commit.author,
 			commit.hash,
 			...(commit.heads || []),
@@ -45,6 +48,12 @@
 		]
 			.join(' ')
 			.toLowerCase();
+	}
+
+	function rowMessage(commit: Commit) {
+		if (commit.hash !== UNCOMMITTED) return commit.message;
+		const count = commit.uncommittedCount ?? commit.message.match(/\((\d+)\)/)?.[1];
+		return count ? t('commit.uncommitted', { count }) : t('commit.uncommittedShort');
 	}
 
 	function applyFind() {
@@ -82,7 +91,6 @@
 			app.maxCommits = data.maxCommits || app.maxCommits;
 			app.branches = data.branches || [];
 			app.remotes = data.remotes || [];
-			document.title = `Gitlane — ${data.branch || 'repository'}`;
 			applyFind();
 			if (app.selected.length === 1) await showDetails(app.selected[0]);
 			else if (app.selected.length === 2) await showCompare(app.selected[0], app.selected[1]);
@@ -196,6 +204,15 @@
 		tick().then(drawGraph);
 	});
 
+	$effect(() => {
+		i18n.locale;
+		refreshDiffLabels();
+	});
+
+	$effect(() => {
+		document.title = `Gitlane — ${app.branch || t('toolbar.repository')}`;
+	});
+
 	async function onDialogOk() {
 		const dlg = overlays.dialog;
 		if (!dlg) return;
@@ -210,6 +227,7 @@
 	onMount(() => {
 		applyGraphColours();
 		initTheme();
+		initLocale();
 		app.theme = resolvedTheme();
 		app.fileView = readFileView();
 		setLoadGraph(loadGraph);
@@ -279,8 +297,8 @@
 	<header id="toolbar">
 		<div class="brand">Gitlane</div>
 		<div id="repoLabel" class="repo-label">{app.repo}</div>
-		<div id="branchLabel" class="branch-label">{app.detached ? 'HEAD detached' : app.branch || ''}</div>
-		<label class="toolbar-field">Branches
+		<div id="branchLabel" class="branch-label">{app.detached ? t('toolbar.detached') : app.branch || ''}</div>
+		<label class="toolbar-field">{t('toolbar.branches')}
 			<select
 				id="branchFilter"
 				bind:value={app.branchFilter}
@@ -289,7 +307,7 @@
 					loadGraph().catch(() => {});
 				}}
 			>
-				<option value="">Show All</option>
+				<option value="">{t('toolbar.showAll')}</option>
 				{#each app.branches as b}
 					<option value={b}>{b}</option>
 				{/each}
@@ -297,28 +315,43 @@
 		</label>
 		<label class="toolbar-check">
 			<input type="checkbox" id="showRemotes" bind:checked={app.showRemotes} onchange={() => loadGraph().catch(() => {})}>
-			Remotes
+			{t('toolbar.remotes')}
 		</label>
 		<label class="toolbar-check">
 			<input type="checkbox" id="showStashes" bind:checked={app.showStashes} onchange={() => loadGraph().catch(() => {})}>
-			Stashes
+			{t('toolbar.stashes')}
 		</label>
-		<button type="button" id="fetchBtn" title="Fetch from remotes" hidden={app.remotes.length === 0} onclick={() => mutateAndReload('fetch', { prune: true }).catch((err) => (overlays.error = err.message))}>Fetch</button>
-		<button type="button" id="findBtn" title="Find (Ctrl/Cmd+F)" onclick={() => (app.findOpen = true)}>Find</button>
-		<button type="button" id="refreshBtn" title="Refresh (Ctrl/Cmd+R)" onclick={() => loadGraph().catch(() => {})}>Refresh</button>
+		<button type="button" id="fetchBtn" title={t('toolbar.fetchTitle')} hidden={app.remotes.length === 0} onclick={() => mutateAndReload('fetch', { prune: true }).catch((err) => (overlays.error = err.message))}>{t('toolbar.fetch')}</button>
+		<button type="button" id="findBtn" title={t('toolbar.findTitle')} onclick={() => (app.findOpen = true)}>{t('toolbar.find')}</button>
+		<button type="button" id="refreshBtn" title={t('toolbar.refreshTitle')} onclick={() => loadGraph().catch(() => {})}>{t('toolbar.refresh')}</button>
+		<label class="toolbar-field" id="langField">{t('toolbar.language')}
+			<select
+				id="langSelect"
+				value={i18n.locale}
+				onchange={(ev) => {
+					hideMenu();
+					closeDialog();
+					setLocale((ev.currentTarget as HTMLSelectElement).value as typeof i18n.locale);
+				}}
+			>
+				{#each LOCALES as locale}
+					<option value={locale}>{LOCALE_LABELS[locale]}</option>
+				{/each}
+			</select>
+		</label>
 		<button
 			type="button"
 			id="themeBtn"
-			title="Switch to {app.theme === 'light' ? 'dark' : 'light'} theme"
+			title={app.theme === 'light' ? t('toolbar.switchToDark') : t('toolbar.switchToLight')}
 			aria-pressed={app.theme === 'dark' ? 'true' : 'false'}
 			onclick={() => (app.theme = toggleTheme())}
-		>{app.theme === 'light' ? 'Dark' : 'Light'}</button>
+		>{app.theme === 'light' ? t('toolbar.themeDark') : t('toolbar.themeLight')}</button>
 	</header>
 	<div id="findBar" hidden={!app.findOpen}>
 		<input
 			id="findInput"
 			type="search"
-			placeholder="Find in message, author, hash, branch, tag…"
+			placeholder={t('find.placeholder')}
 			bind:value={app.findQuery}
 			oninput={() => {
 				app.findIndex = 0;
@@ -326,8 +359,8 @@
 			}}
 		>
 		<span id="findCount">{app.findQuery.trim() ? (app.findHits.length ? `${app.findIndex + 1}/${app.findHits.length}` : '0/0') : ''}</span>
-		<button type="button" id="findPrev" onclick={() => findStep(-1)}>Prev</button>
-		<button type="button" id="findNext" onclick={() => findStep(1)}>Next</button>
+		<button type="button" id="findPrev" onclick={() => findStep(-1)}>{t('find.prev')}</button>
+		<button type="button" id="findNext" onclick={() => findStep(1)}>{t('find.next')}</button>
 		<button
 			type="button"
 			id="findClose"
@@ -336,7 +369,7 @@
 				app.findHits = [];
 				app.findIndex = -1;
 			}}
-		>Close</button>
+		>{t('find.close')}</button>
 	</div>
 	<div id="errorBanner" hidden={!overlays.error} role="alert" aria-live="polite">{overlays.error}</div>
 	<div id="tableHead">
@@ -350,11 +383,11 @@
 			</colgroup>
 			<thead>
 				<tr>
-					<th>Graph</th>
-					<th>Description</th>
-					<th>Date</th>
-					<th>Author</th>
-					<th>Commit</th>
+					<th>{t('table.graph')}</th>
+					<th>{t('table.description')}</th>
+					<th>{t('table.date')}</th>
+					<th>{t('table.author')}</th>
+					<th>{t('table.commit')}</th>
 				</tr>
 			</thead>
 		</table>
@@ -401,7 +434,7 @@
 											<span class="commitHeadDot" style="--git-graph-color:{colourVar(colourIndex)}"></span>
 										{/if}
 										{@html refHtml(commit, colourIndex)}
-										<span class="text">{commit.message}</span>
+										<span class="text">{rowMessage(commit)}</span>
 									</span>
 								</td>
 								<td class="date-col">{formatDate(commit.date)}</td>
@@ -430,7 +463,7 @@
 						app.maxCommits += LOAD_MORE_COMMITS;
 						loadGraph().catch(() => {});
 					}}
-				>Load More Commits</button>
+				>{t('table.loadMore')}</button>
 			</div>
 		</div>
 	</div>
@@ -453,8 +486,8 @@
 		<h3 id="dialogTitle">{overlays.dialog?.title || ''}</h3>
 		<div id="dialogBody">{@html overlays.dialog?.bodyHtml || ''}</div>
 		<div class="dialog-actions">
-			<button type="button" id="dialogCancel" onclick={closeDialog}>Cancel</button>
-			<button type="button" class="primary" id="dialogOk" onclick={onDialogOk}>OK</button>
+			<button type="button" id="dialogCancel" onclick={closeDialog}>{t('dialog.cancel')}</button>
+			<button type="button" class="primary" id="dialogOk" onclick={onDialogOk}>{t('dialog.ok')}</button>
 		</div>
 	</div>
 </div>
@@ -464,8 +497,8 @@
 	<div id="diffDrawer">
 		<div id="diffBar">
 			<div id="diffTitle"></div>
-			<button type="button" id="diffFull" title="Full screen" aria-pressed="false">Full screen</button>
-			<button type="button" id="diffClose">Close</button>
+			<button type="button" id="diffFull" title={t('diff.fullScreen')} aria-pressed="false">{t('diff.fullScreen')}</button>
+			<button type="button" id="diffClose">{t('diff.close')}</button>
 		</div>
 		<div id="monacoHost" class="monaco-host"></div>
 	</div>

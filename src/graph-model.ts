@@ -20,8 +20,9 @@ export function commitRow(fields: {
 	heads?: string[];
 	tags?: Commit['tags'];
 	remotes?: Commit['remotes'];
+	uncommittedCount?: number;
 }): Commit {
-	return {
+	const row: Commit = {
 		hash: fields.hash,
 		parents: fields.parents || [],
 		author: fields.author || '',
@@ -33,6 +34,8 @@ export function commitRow(fields: {
 		remotes: fields.remotes ? fields.remotes.map((r) => ({ ...r })) : [],
 		stash: fields.stash ?? null
 	};
+	if (fields.uncommittedCount != null) row.uncommittedCount = fields.uncommittedCount;
+	return row;
 }
 
 function stashMeta(stash: StashRecord): StashMeta {
@@ -155,6 +158,7 @@ export function uncommittedCommit(head: string | null, count: number, now = Date
 		parents: head ? [head] : [],
 		author: '*',
 		date: Math.round(now / 1000),
-		message: `Uncommitted Changes (${count})`
+		message: `Uncommitted Changes (${count})`,
+		uncommittedCount: count
 	});
 }

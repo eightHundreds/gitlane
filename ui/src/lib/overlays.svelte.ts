@@ -1,3 +1,5 @@
+import { t } from './i18n.svelte';
+
 export type MenuItem = { separator?: boolean; label?: string; run?: () => void };
 
 export const overlays = $state({
@@ -23,7 +25,7 @@ export function closeDialog() {
 }
 
 export function showError(message: string) {
-	overlays.error = String(message || 'Request failed');
+	overlays.error = String(message || t('error.requestFailed'));
 }
 
 export function clearError() {

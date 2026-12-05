@@ -1,3 +1,5 @@
+import { t } from './i18n.svelte';
+
 export function csrfToken(): string {
 	return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 }
@@ -14,7 +16,7 @@ export async function api(path: string, options: RequestInit = {}) {
 	} catch {
 		data = {};
 	}
-	if (!res.ok) throw new Error(data.error || res.statusText || 'Request failed');
+	if (!res.ok) throw new Error(data.error || res.statusText || t('error.requestFailed'));
 	return data as any;
 }
 

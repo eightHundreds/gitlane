@@ -22,6 +22,8 @@ export type Commit = {
 	tags: { name: string; annotated: boolean }[];
 	remotes: { name: string; remote: string | null }[];
 	stash: StashMeta | null;
+	/** Present only on the working-tree row, so the UI can localize its label. */
+	uncommittedCount?: number;
 };
 
 export type StashRecord = {

@@ -2,6 +2,7 @@ import { UNCOMMITTED } from '@gitlane/constants';
 import type { FileChange } from '@gitlane/types';
 import { api } from './api';
 import { abbrev } from './format';
+import { t } from './i18n.svelte';
 import { clearError, showError } from './overlays.svelte';
 import { monacoThemeName } from './theme';
 
@@ -130,8 +131,9 @@ let loadSeq = 0;
 function syncFullButton() {
 	const full = mode === MODE.fullscreen;
 	if (!els.diffFull) return;
-	els.diffFull.textContent = full ? 'Exit full screen' : 'Full screen';
-	els.diffFull.title = full ? 'Exit full screen' : 'Full screen';
+	const label = full ? t('diff.exitFullScreen') : t('diff.fullScreen');
+	els.diffFull.textContent = label;
+	els.diffFull.title = label;
 	els.diffFull.setAttribute('aria-pressed', full ? 'true' : 'false');
 }
 
@@ -209,8 +211,11 @@ function showDrawer() {
 	applyMode(MODE.sheet);
 }
 
-function presentInDrawer(title, mount) {
-	els.diffTitle.textContent = title;
+let titleFn: (() => string) | null = null;
+
+function presentInDrawer(title: () => string, mount) {
+	titleFn = title;
+	els.diffTitle.textContent = title();
 	disposeEditors();
 	showDrawer();
 	mount();
@@ -218,6 +223,12 @@ function presentInDrawer(title, mount) {
 
 export function closeDiff() {
 	applyMode(MODE.closed);
+}
+
+/** Re-render chrome text after a locale change. */
+export function refreshDiffLabels() {
+	syncFullButton();
+	if (titleFn && els.diffTitle) els.diffTitle.textContent = titleFn();
 }
 
 export function isDiffDrawerOpen() {
@@ -246,6 +257,7 @@ export function handleDiffEscape(ev) {
 export function bindDiffOverlay() {
 	if (els.diffOverlay) els.diffOverlay.hidden = true;
 	els.diffClose.addEventListener('click', closeDiff);
+	syncFullButton();
 	els.diffFull.addEventListener('click', () => {
 		if (mode === MODE.fullscreen) applyMode(MODE.sheet);
 		else if (mode === MODE.sheet) applyMode(MODE.fullscreen);
@@ -269,25 +281,27 @@ export async function openDiff(file: FileChange, fromHash: string | null, toHash
 		const monaco = await loadMonaco();
 		if (seq !== loadSeq) return;
 		const fromLabel = abbrev(fromHash) || '∅';
-		const toLabel = toHash === UNCOMMITTED ? 'Working Tree' : abbrev(toHash);
-		presentInDrawer(`${file.type}  ${file.newFilePath}   ${fromLabel} → ${toLabel}`, () => {
-			const lang = langFromPath(file.newFilePath);
-			const original = monaco.editor.createModel(data.left.content, lang);
-			const modified = monaco.editor.createModel(data.right.content, lang);
-			editorState.models = [original, modified];
-			editorState.diffEditor = monaco.editor.createDiffEditor(els.monacoHost, {
-				theme: monacoThemeName(),
-				readOnly: true,
-				automaticLayout: true,
-				renderSideBySide: true,
-				originalEditable: false,
-				minimap: { enabled: false },
-				ignoreTrimWhitespace: false,
-				renderIndicators: true
-			});
-			editorState.diffEditor.setModel({ original, modified });
-			editorState.diffEditor.layout();
-		});
+		presentInDrawer(
+			() => `${file.type}  ${file.newFilePath}   ${fromLabel} → ${toHash === UNCOMMITTED ? t('cdv.workingTree') : abbrev(toHash)}`,
+			() => {
+				const lang = langFromPath(file.newFilePath);
+				const original = monaco.editor.createModel(data.left.content, lang);
+				const modified = monaco.editor.createModel(data.right.content, lang);
+				editorState.models = [original, modified];
+				editorState.diffEditor = monaco.editor.createDiffEditor(els.monacoHost, {
+					theme: monacoThemeName(),
+					readOnly: true,
+					automaticLayout: true,
+					renderSideBySide: true,
+					originalEditable: false,
+					minimap: { enabled: false },
+					ignoreTrimWhitespace: false,
+					renderIndicators: true
+				});
+				editorState.diffEditor.setModel({ original, modified });
+				editorState.diffEditor.layout();
+			}
+		);
 	} catch (err) {
 		if (seq !== loadSeq) return;
 		showError(err.message);
@@ -304,20 +318,22 @@ export async function openFileAtRevision(file: FileChange, rev: string | null) {
 		clearError();
 		const monaco = await loadMonaco();
 		if (seq !== loadSeq) return;
-		const label = rev === UNCOMMITTED ? 'Working Tree' : abbrev(rev);
-		presentInDrawer(`${file.newFilePath} @ ${label}`, () => {
-			const model = monaco.editor.createModel(data.content, langFromPath(file.newFilePath));
-			editorState.models = [model];
-			const editor = monaco.editor.create(els.monacoHost, {
-				model,
-				theme: monacoThemeName(),
-				readOnly: true,
-				automaticLayout: true,
-				minimap: { enabled: false }
-			});
-			editorState.diffEditor = editor;
-			editor.layout();
-		});
+		presentInDrawer(
+			() => `${file.newFilePath} @ ${rev === UNCOMMITTED ? t('cdv.workingTree') : abbrev(rev)}`,
+			() => {
+				const model = monaco.editor.createModel(data.content, langFromPath(file.newFilePath));
+				editorState.models = [model];
+				const editor = monaco.editor.create(els.monacoHost, {
+					model,
+					theme: monacoThemeName(),
+					readOnly: true,
+					automaticLayout: true,
+					minimap: { enabled: false }
+				});
+				editorState.diffEditor = editor;
+				editor.layout();
+			}
+		);
 	} catch (err) {
 		if (seq !== loadSeq) return;
 		showError(err.message);

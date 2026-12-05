@@ -49,6 +49,7 @@ npm test
 - 变更文件支持 Tree / List，偏好会记在本机
 - 右键提交 / 分支 / 远程 / 标签 / Stash / Uncommitted：checkout、branch、merge、rebase、reset、stash、push/fetch/pull 等
 - 工具栏：分支过滤、Remotes/Stashes、Fetch、Find、Load More、亮/暗主题（跟随系统，可手动切换）
+- 界面语言：English / 简体中文，首次按浏览器语言自动选择，切换后记在本机
 - 键盘：Ctrl/Cmd+F 查找，Ctrl/Cmd+R 刷新，Ctrl/Cmd+H 滚到 HEAD，方向键换详情，Esc 关闭
 
 ## 发版
