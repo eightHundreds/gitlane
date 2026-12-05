@@ -19,7 +19,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          registry-url: https://registry.npmjs.org
+      - name: Use an npm that supports trusted publishing
+        run: npm install -g npm@latest
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm test
@@ -34,8 +35,6 @@ jobs:
       - name: Publish to npm
         id: npm
         continue-on-error: true
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           if npm view "gitlane@${VERSION}" version >/dev/null 2>&1; then
@@ -53,8 +52,6 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
           fi
       - name: Fail if npm publish did not land
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           if [ "${{ steps.npm.outcome }}" = "success" ]; then
@@ -68,5 +65,5 @@ jobs:
             echo "Registry has not caught up with gitlane@${VERSION} yet (attempt ${attempt}/10)"
             sleep 6
           done
-          echo "npm publish failed. Use an npm Automation token (not a Publish token that requires OTP)."
+          echo "npm publish failed. Check the trusted publisher configured for gitlane on npmjs.com."
           exit 1
