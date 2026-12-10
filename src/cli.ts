@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { resolveRepo } from './git.js';
 import { listenGitGraph, monacoMinDir } from './server.js';
 
@@ -79,7 +79,7 @@ function isMainModule() {
 	const entry = process.argv[1];
 	if (!entry) return false;
 	try {
-		return import.meta.url === pathToFileURL(path.resolve(entry)).href;
+		return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
 	} catch {
 		return false;
 	}
