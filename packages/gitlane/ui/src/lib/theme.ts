@@ -1,6 +1,16 @@
+import { queryTheme } from './embed';
+
 const STORAGE_KEY = 'gitlane-theme';
 
+/**
+ * `?theme=` overrides the saved/system theme for the initial paint (Alma passes
+ * the app theme this way). Any explicit toggle clears it so the user's choice
+ * wins from then on.
+ */
+let queryOverride = queryTheme();
+
 export function resolvedTheme(): 'light' | 'dark' {
+	if (queryOverride) return queryOverride;
 	try {
 		const stored = localStorage.getItem(STORAGE_KEY);
 		if (stored === 'light' || stored === 'dark') return stored;
@@ -22,6 +32,7 @@ export function applyTheme(theme = resolvedTheme()) {
 
 export function toggleTheme() {
 	const next = resolvedTheme() === 'light' ? 'dark' : 'light';
+	queryOverride = null;
 	try {
 		localStorage.setItem(STORAGE_KEY, next);
 	} catch {
@@ -35,6 +46,7 @@ export function initTheme() {
 	applyTheme();
 	const mq = window.matchMedia('(prefers-color-scheme: light)');
 	const onChange = () => {
+		if (queryOverride) return;
 		try {
 			const stored = localStorage.getItem(STORAGE_KEY);
 			if (stored === 'light' || stored === 'dark') return;

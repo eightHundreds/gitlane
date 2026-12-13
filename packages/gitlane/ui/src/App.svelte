@@ -7,6 +7,7 @@
 	import { api } from './lib/api';
 	import CdvPanel from './lib/CdvPanel.svelte';
 	import { bindDiffOverlay, closeDiff, handleDiffEscape, isDiffDrawerOpen, refreshDiffLabels } from './lib/diff';
+	import { embedMode } from './lib/embed';
 	import { abbrev, colourVar, formatDate } from './lib/format';
 	import { renderGraph } from './lib/graph';
 	import { i18n, initLocale, setLocale, t } from './lib/i18n.svelte';
@@ -24,11 +25,22 @@
 	let cdvHeight = $state(0);
 	let loadError = $state('');
 	let expandedRefs = $state<string | null>(null);
+	let viewportWidth = $state(typeof window === 'undefined' ? 1280 : window.innerWidth);
+
+	// `?embed=alma` (Alma's right-hand sidebar) is set before mount by main.ts.
+	const embedded = embedMode() === 'alma';
 
 	const graphWidth = $derived(Math.max(app.layout?.graphWidth || 48, 88));
+	// Secondary columns drop out as the viewport narrows so the lane graph and the
+	// commit subject keep their space (Alma's sidebar is roughly 380–600px wide).
+	const showAuthor = $derived(viewportWidth > 720);
+	const showDate = $derived(viewportWidth > 560);
+	const showHash = $derived(viewportWidth > 440);
+	const columnCount = $derived(2 + (showDate ? 1 : 0) + (showAuthor ? 1 : 0) + (showHash ? 1 : 0));
 	// Keep the description column readable even with many lanes or a narrow window;
-	// the table then scrolls horizontally and the header follows it.
-	const tableMinWidth = $derived(graphWidth + 560);
+	// the table then scrolls horizontally and the header follows it. Inside Alma's
+	// sidebar the table fits instead, so the subject is never pushed off-screen.
+	const tableMinWidth = $derived(graphWidth + (embedded && viewportWidth <= 720 ? 260 : 560));
 	const expandAt = $derived(
 		app.selected.length && (app.details || app.compare)
 			? app.commits.findIndex((c) => c.hash === app.selected[0])
@@ -276,8 +288,12 @@
 		loadGraph().catch((err: unknown) => {
 			loadError = err instanceof Error ? err.message : String(err);
 		});
+		const onResize = () => {
+			viewportWidth = window.innerWidth;
+			syncScrollOffsets();
+		};
 		viewEl?.addEventListener('scroll', syncScrollOffsets, { passive: true });
-		window.addEventListener('resize', syncScrollOffsets);
+		window.addEventListener('resize', onResize);
 		syncScrollOffsets();
 		const onDocClick = (ev: MouseEvent) => {
 			const menu = document.getElementById('contextMenu');
@@ -332,7 +348,7 @@
 		document.addEventListener('keydown', onKey);
 		return () => {
 			viewEl?.removeEventListener('scroll', syncScrollOffsets);
-			window.removeEventListener('resize', syncScrollOffsets);
+			window.removeEventListener('resize', onResize);
 			document.removeEventListener('click', onDocClick);
 			document.removeEventListener('keydown', onKey);
 		};
@@ -423,17 +439,14 @@
 			<colgroup>
 				<col id="graphCol" class="graph-col" style="width:{graphWidth}px">
 				<col>
-				<col class="date-col">
-				<col class="author-col">
-				<col class="hash-col">
 			</colgroup>
 			<thead>
 				<tr>
 					<th>{t('table.graph')}</th>
 					<th>{t('table.description')}</th>
-					<th>{t('table.date')}</th>
-					<th>{t('table.author')}</th>
-					<th>{t('table.commit')}</th>
+					{#if showDate}<th class="date-col">{t('table.date')}</th>{/if}
+					{#if showAuthor}<th class="author-col">{t('table.author')}</th>{/if}
+					{#if showHash}<th class="hash-col">{t('table.commit')}</th>{/if}
 				</tr>
 			</thead>
 		</table>
@@ -445,15 +458,12 @@
 				<colgroup>
 					<col class="graph-col" style="width:{graphWidth}px">
 					<col>
-					<col class="date-col">
-					<col class="author-col">
-					<col class="hash-col">
 				</colgroup>
 				<tbody id="commitRows" bind:this={rowsEl}>
 					{#if loadError}
-						<tr><td colspan="5" class="empty">{loadError}</td></tr>
+						<tr><td colspan={columnCount} class="empty">{loadError}</td></tr>
 					{:else if app.commits.length === 0}
-						<tr><td colspan="5" class="empty">{t('table.empty')}</td></tr>
+						<tr><td colspan={columnCount} class="empty">{t('table.empty')}</td></tr>
 					{:else}
 						{#each app.commits as commit, i (commit.hash)}
 							{@const v = app.layout?.vertices[i]}
@@ -485,14 +495,14 @@
 										<span class="text">{rowMessage(commit)}</span>
 									</span>
 								</td>
-								<td class="date-col">{formatDate(commit.date)}</td>
-								<td class="author-col">{commit.author || ''}</td>
-								<td class="hash-col" title={commit.hash}>{commit.hash === UNCOMMITTED ? '*' : abbrev(commit.hash)}</td>
+								{#if showDate}<td class="date-col">{formatDate(commit.date)}</td>{/if}
+								{#if showAuthor}<td class="author-col">{commit.author || ''}</td>{/if}
+								{#if showHash}<td class="hash-col" title={commit.hash}>{commit.hash === UNCOMMITTED ? '*' : abbrev(commit.hash)}</td>{/if}
 							</tr>
 							{#if expandAt === i}
 								<tr id="cdvRow">
 									<td class="graph-cell"></td>
-									<td colspan="4">
+									<td colspan={columnCount - 1}>
 										<div bind:clientHeight={cdvHeight}>
 											<CdvPanel details={app.details} compare={app.compare} onClose={closeCdv} />
 										</div>

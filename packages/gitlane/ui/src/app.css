@@ -506,6 +506,10 @@ button.primary {
 	grid-template-columns: 42% 58%;
 	height: 280px;
 	background: var(--bg-panel);
+	/* The table cells above force nowrap for column ellipsis; the details panel
+	   must wrap instead so hashes and author lines stay readable in a narrow
+	   sidebar. `pre` re-declares its own white-space. */
+	white-space: normal;
 }
 
 /* On phones the table is wider than the viewport (graph + readable columns).
@@ -772,4 +776,154 @@ button.primary {
 	padding: 24px;
 	color: var(--muted);
 	text-align: center;
+}
+
+/* Narrow viewports and Alma's sidebar ------------------------------------
+   Alma mounts this UI with `?embed=alma` inside its right-hand Artifact
+   Sidebar, which is often 380–600px wide. The toolbar wraps into compact
+   rows, secondary table columns drop out, and the diff drawer becomes a
+   full-width sheet so the lane graph and the commit subject stay readable. */
+
+html[data-embed="alma"] #toolbar {
+	padding: 4px 8px;
+	gap: 6px;
+	row-gap: 4px;
+}
+
+html[data-embed="alma"] #toolbar .brand {
+	display: none;
+}
+
+html[data-embed="alma"] #tableHead th,
+html[data-embed="alma"] #commitTable tr.commit td {
+	padding: 0 6px;
+}
+
+/* The sidebar never scrolls sideways, so the inline details panel fills its
+   cell instead of pinning a viewport-wide overlay to the scroll position. */
+html[data-embed="alma"] #cdv {
+	position: static;
+	width: 100%;
+}
+
+@media (max-width: 720px) {
+	#toolbar {
+		gap: 6px;
+		row-gap: 4px;
+		padding: 4px 8px;
+	}
+
+	#toolbar button {
+		padding: 2px 8px;
+	}
+
+	.repo-label {
+		max-width: 46vw;
+	}
+
+	.branch-label {
+		max-width: 30vw;
+	}
+
+	.toolbar-field select {
+		max-width: 104px;
+	}
+
+	/* Trim the secondary columns a little so the subject keeps more room. */
+	.date-col {
+		width: 128px;
+	}
+
+	.hash-col {
+		width: 76px;
+	}
+
+	#findBar {
+		flex-wrap: wrap;
+		gap: 6px;
+		padding: 4px 8px;
+	}
+
+	#findInput {
+		flex: 1 1 100%;
+		min-width: 0;
+	}
+
+	#tableHead th,
+	#commitTable tr.commit td {
+		padding: 0 6px;
+	}
+}
+
+@media (max-width: 520px) {
+	#toolbar {
+		gap: 4px;
+		row-gap: 4px;
+		padding: 4px 6px;
+	}
+
+	.brand {
+		display: none;
+	}
+
+	.repo-label {
+		max-width: 62vw;
+		flex: 1 1 auto;
+	}
+
+	.branch-label {
+		max-width: 100%;
+		flex: 0 1 auto;
+	}
+
+	#toolbar button {
+		padding: 2px 7px;
+		font-size: 12px;
+	}
+
+	/* Keep the selects reachable without the "Branch"/"Language" captions
+	   eating the whole row. */
+	.toolbar-field {
+		font-size: 0;
+		gap: 0;
+	}
+
+	.toolbar-field select {
+		font-size: 12px;
+		max-width: 96px;
+	}
+
+	#themeBtn {
+		margin-left: auto;
+	}
+
+	#tableHead th,
+	#commitTable tr.commit td {
+		padding: 0 6px;
+		font-size: 12px;
+	}
+
+	#diffDrawer {
+		height: min(78vh, 740px);
+		border-radius: 10px 10px 0 0;
+	}
+
+	#diffBar {
+		padding: 6px 8px;
+		gap: 6px;
+	}
+
+	#diffTitle {
+		font-size: 12px;
+	}
+
+	#monacoHost,
+	.monaco-host {
+		min-width: 0;
+	}
+
+	.dialog-card {
+		min-width: 0;
+		width: calc(100vw - 24px);
+	}
 }

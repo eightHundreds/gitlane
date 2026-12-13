@@ -798,4 +798,116 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			if (many?.repo) await fs.rm(many.repo, { recursive: true, force: true });
 		}
 	});
+	it('renders cleanly in a narrow Alma sidebar embed (420x800)', async (t) => {
+		if (!chromium) {
+			t.skip('playwright is not installed');
+			return;
+		}
+		let browser;
+		try {
+			browser = await chromium.launch({ headless: true });
+		} catch (err) {
+			t.skip(`chromium unavailable: ${err.message}`);
+			return;
+		}
+		const errors = [];
+		try {
+			const page = await browser.newPage({ viewport: { width: 420, height: 800 }, colorScheme: 'dark' });
+			page.on('pageerror', (err) => errors.push(err.message));
+			await page.goto(`${listening.url}?embed=alma&theme=dark`, { waitUntil: 'networkidle' });
+			await page.waitForSelector('tr.commit', { timeout: 10000 });
+
+			const state = await page.evaluate(() => {
+				const visible = (selector) =>
+					[...document.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0).length;
+				const toolbar = document.getElementById('toolbar');
+				const view = document.getElementById('view');
+				const row = document.querySelector('tr.commit');
+				return {
+					embed: document.documentElement.getAttribute('data-embed'),
+					theme: document.documentElement.getAttribute('data-theme'),
+					innerW: window.innerWidth,
+					docScrollW: document.documentElement.scrollWidth,
+					bodyScrollW: document.body.scrollWidth,
+					toolbarScrollW: toolbar.scrollWidth,
+					toolbarClientW: toolbar.clientWidth,
+					viewScrollW: view.scrollWidth,
+					viewClientW: view.clientWidth,
+					rowH: Math.round(row.getBoundingClientRect().height),
+					circles: document.querySelectorAll('#commitGraph circle').length,
+					lines: document.querySelectorAll('#commitGraph path.line').length,
+					subject: row.querySelector('.description .text')?.textContent?.trim(),
+					dateCells: visible('td.date-col'),
+					authorCells: visible('td.author-col'),
+					hashCells: visible('td.hash-col'),
+					buttons: [...toolbar.querySelectorAll('button')].map((button) => ({
+						id: button.id,
+						visible: button.getClientRects().length > 0,
+						right: Math.round(button.getBoundingClientRect().right)
+					}))
+				};
+			});
+
+			assert.equal(state.embed, 'alma', '?embed=alma must mark the document');
+			assert.equal(state.theme, 'dark', '?theme=dark must win over the system preference');
+			assert.ok(state.docScrollW <= state.innerW + 1, `page must not scroll horizontally: ${JSON.stringify(state)}`);
+			assert.ok(state.bodyScrollW <= state.innerW + 1, `body must not scroll horizontally: ${JSON.stringify(state)}`);
+			assert.ok(
+				state.toolbarScrollW <= state.toolbarClientW + 1,
+				`toolbar must wrap instead of clipping: ${JSON.stringify(state)}`
+			);
+			assert.ok(
+				state.viewScrollW <= state.viewClientW + 1,
+				`the graph table must fit the sidebar: ${JSON.stringify(state)}`
+			);
+			assert.ok(
+				state.buttons.every((button) => button.right <= state.innerW + 1),
+				`toolbar buttons must stay inside the viewport: ${JSON.stringify(state.buttons)}`
+			);
+			const ids = state.buttons.map((button) => button.id);
+			for (const id of ['findBtn', 'refreshBtn', 'themeBtn']) {
+				assert.ok(ids.includes(id), `${id} must stay reachable in the sidebar`);
+			}
+			assert.ok(state.circles > 0, 'lane graph must render circles');
+			assert.ok(state.lines > 0, 'lane graph must render connecting lines');
+			assert.equal(state.rowH, 24, 'rows must keep their compact height');
+			assert.ok(state.subject && state.subject.length > 0, 'the commit subject must stay visible');
+			assert.equal(state.dateCells, 0, 'date column is hidden in a narrow sidebar');
+			assert.equal(state.authorCells, 0, 'author column is hidden in a narrow sidebar');
+			assert.equal(state.hashCells, 0, 'hash column is hidden in a narrow sidebar');
+
+			// Inline details must stay inside the narrow viewport too.
+			await page.locator('tr.commit').nth(1).click();
+			await page.waitForSelector('#cdvFiles .file-row', { timeout: 8000 });
+			const details = await page.evaluate(() => {
+				const summary = document.querySelector('#cdvSummary').getBoundingClientRect();
+				const files = document.querySelector('#cdvFiles').getBoundingClientRect();
+				return {
+					innerW: window.innerWidth,
+					sumLeft: Math.round(summary.left),
+					sumRight: Math.round(summary.right),
+					filesLeft: Math.round(files.left),
+					filesRight: Math.round(files.right),
+					docScrollW: document.documentElement.scrollWidth
+				};
+			});
+			assert.ok(details.sumLeft >= -1 && details.sumRight <= details.innerW + 1, `summary out of view: ${JSON.stringify(details)}`);
+			assert.ok(details.filesLeft >= -1 && details.filesRight <= details.innerW + 1, `files out of view: ${JSON.stringify(details)}`);
+			assert.ok(details.docScrollW <= details.innerW + 1, `details must not widen the page: ${JSON.stringify(details)}`);
+
+			// ?theme= overrides the initial theme, and the toolbar toggle still works.
+			await page.goto(`${listening.url}?embed=alma&theme=light`, { waitUntil: 'networkidle' });
+			await page.waitForSelector('tr.commit', { timeout: 10000 });
+			assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'light');
+			await page.click('#themeBtn');
+			assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark');
+			await page.click('#themeBtn');
+			assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'light');
+
+			assert.deepEqual(errors, [], `no page errors expected: ${errors.join('; ')}`);
+			await page.close();
+		} finally {
+			await browser.close();
+		}
+	});
 });

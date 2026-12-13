@@ -9,13 +9,21 @@
 	<script>
 		(function () {
 			try {
+				var params = new URLSearchParams(window.location.search);
+				// Alma's sidebar passes ?embed=alma so the layout can go compact.
+				if ((params.get('embed') || '').toLowerCase() === 'alma') {
+					document.documentElement.setAttribute('data-embed', 'alma');
+				}
+				var requested = (params.get('theme') || '').toLowerCase();
 				var stored = localStorage.getItem('gitlane-theme');
 				var theme =
-					stored === 'light' || stored === 'dark'
-						? stored
-						: window.matchMedia('(prefers-color-scheme: light)').matches
-							? 'light'
-							: 'dark';
+					requested === 'light' || requested === 'dark'
+						? requested
+						: stored === 'light' || stored === 'dark'
+							? stored
+							: window.matchMedia('(prefers-color-scheme: light)').matches
+								? 'light'
+								: 'dark';
 				document.documentElement.setAttribute('data-theme', theme);
 			} catch (e) {
 				document.documentElement.setAttribute('data-theme', 'dark');
