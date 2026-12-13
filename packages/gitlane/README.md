@@ -24,10 +24,11 @@ npx gitlane /path/to/repo
 ```bash
 brew tap eightHundreds/gitlane
 brew trust eightHundreds/gitlane   # Homebrew 7+
-brew install gitlane
+brew install --cask gitlane        # macOS 预编译二进制，无需 Xcode/CLT
 ```
 
 Homebrew 安装的是原生二进制（不用 Node 运行），自带 UI 和 Monaco 资源。
+Linux 或已更新 Command Line Tools 的 macOS 可用 `brew install gitlane`。
 formula 位于 [`eightHundreds/homebrew-gitlane`](https://github.com/eightHundreds/homebrew-gitlane)。
 
 默认打开 `http://127.0.0.1:3840/`。常用参数：

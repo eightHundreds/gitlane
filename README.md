@@ -32,10 +32,11 @@ Or install the native binary with Homebrew:
 ```bash
 brew tap eightHundreds/gitlane
 brew trust eightHundreds/gitlane   # Homebrew 7+
-brew install gitlane
+brew install --cask gitlane        # macOS binary, no Xcode/CLT requirement
 ```
 
 The formula lives in [`eightHundreds/homebrew-gitlane`](https://github.com/eightHundreds/homebrew-gitlane).
+On Linux (or macOS with current Command Line Tools), use `brew install gitlane`.
 
 ![Gitlane 使用演示：浏览提交图、展开详情、左右 diff、右键分支](https://raw.githubusercontent.com/eightHundreds/gitlane/main/docs/demo.gif)
 
