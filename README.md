@@ -35,6 +35,8 @@ brew trust eightHundreds/gitlane   # Homebrew 7+
 brew install gitlane
 ```
 
+The formula lives in [`eightHundreds/homebrew-gitlane`](https://github.com/eightHundreds/homebrew-gitlane).
+
 ![Gitlane 使用演示：浏览提交图、展开详情、左右 diff、右键分支](https://raw.githubusercontent.com/eightHundreds/gitlane/main/docs/demo.gif)
 
 ## Repository layout
@@ -114,6 +116,8 @@ tests are documented in [`packages/alma-plugin/README.md`](packages/alma-plugin/
 ## Release
 
 The git tag must match `packages/gitlane/package.json` — tag `v1.3.0` releases `gitlane@1.3.0`.
+Pushing the tag also uploads `gitlane-<version>-<os>-<arch>.tar.gz` assets for Homebrew.
+When releasing a new version, bump the formula in `homebrew-gitlane` (asset IDs and sha256).
 Pushing the tag runs GitHub Actions: tests, `npm publish --workspace=packages/gitlane`, then a GitHub Release.
 
 ```bash

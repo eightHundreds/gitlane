@@ -28,6 +28,7 @@ brew install gitlane
 ```
 
 Homebrew 安装的是原生二进制（不用 Node 运行），自带 UI 和 Monaco 资源。
+formula 位于 [`eightHundreds/homebrew-gitlane`](https://github.com/eightHundreds/homebrew-gitlane)。
 
 默认打开 `http://127.0.0.1:3840/`。常用参数：
 
