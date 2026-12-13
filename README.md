@@ -1,68 +1,94 @@
-# Gitlane
+# gitlane-monorepo
 
-本地 Git 提交图：在浏览器里看彩色泳道、提交详情和文件 diff，不依赖 VS Code。
+Workspace monorepo for **Gitlane** — a local web UI for a git commit graph (colored lanes, inline details, Monaco diffs).
 
-绑定一个仓库、起一个 HTTP 服务即可。写入操作走 CSRF 保护的 `POST /api/action`。
+| Package | Description |
+| --- | --- |
+| [`packages/gitlane`](packages/gitlane) | The `gitlane` CLI, the HTTP server, and the browser UI. Published to npm as [`gitlane`](https://www.npmjs.com/package/gitlane). |
 
-![Gitlane 使用演示：浏览提交图、展开详情、左右 diff、右键分支](https://raw.githubusercontent.com/eightHundreds/gitlane/main/docs/demo.gif)
+`[CONTEXT.md](CONTEXT.md)` documents the domain vocabulary; `[docs/](docs)` holds assets used in the READMEs.
 
-## 安装
+## Quick start
+
+```bash
+npm install
+npm run build
+npm start -- /path/to/repo     # or: node packages/gitlane/dist/cli.js /path/to/repo
+```
+
+Install the published CLI globally instead:
 
 ```bash
 npm install -g gitlane
 gitlane /path/to/repo
 ```
 
-或不安装，直接跑：
+![Gitlane 使用演示：浏览提交图、展开详情、左右 diff、右键分支](https://raw.githubusercontent.com/eightHundreds/gitlane/main/docs/demo.gif)
+
+## Repository layout
+
+```
+package.json            npm workspaces root (private, scripts fan out to packages/*)
+packages/gitlane/       the published `gitlane` package (src, ui, test, dist)
+scripts/record-demo.mjs regenerates docs/demo.gif (imports packages/gitlane)
+docs/                   README assets
+```
+
+## Scripts (run from the repo root)
 
 ```bash
-npx gitlane /path/to/repo
+npm install    # installs every workspace, hoists shared deps
+npm run build  # build every workspace that has a build script
+npm test       # test every workspace that has a test script
+npm start      # node packages/gitlane/dist/cli.js
 ```
 
-默认打开 `http://127.0.0.1:3840/`。常用参数：
-
-```
-gitlane <repo-path> [--port 3840] [--host 127.0.0.1] [--no-open]
-```
-
-## 开发
+## Development
 
 ```bash
 git clone https://github.com/eightHundreds/gitlane.git
 cd gitlane
 npm install
 npm run build
-node dist/cli.js /path/to/repo
+node packages/gitlane/dist/cli.js /path/to/repo
 ```
 
+Try it against the repo itself:
+
 ```bash
-npm test
+npm start -- .
 ```
 
-## 界面
+## Programmatic use
 
-- 彩色泳道图 + 提交表（hash / 作者 / 日期 / 说明，带本地分支、远程分支、标签）
-- 工作区有改动时显示 Uncommitted Changes 节点
-- 单击提交：在该行下方展开详情与变更文件
-- Ctrl/Cmd+单击第二个提交：比较
-- 单击文件：从底部滑出 Monaco 左右 diff，可全屏
-- 变更文件支持 Tree / List，偏好会记在本机
-- 右键提交 / 分支 / 远程 / 标签 / Stash / Uncommitted：checkout、branch、merge、rebase、reset、stash、push/fetch/pull 等
-- 工具栏：分支过滤、Remotes/Stashes、Fetch、Find、Load More、亮/暗主题（跟随系统，可手动切换）
-- 界面语言：English / 简体中文，首次按浏览器语言自动选择，切换后记在本机
-- 键盘：Ctrl/Cmd+F 查找，Ctrl/Cmd+R 刷新，Ctrl/Cmd+H 滚到 HEAD，方向键换详情，Esc 关闭
+`packages/gitlane` also publishes a library entry point, so a host app can embed the
+server instead of shelling out to the CLI:
 
-## 发版
+```js
+import { listenGitGraph, resolveRepo, getCommits } from 'gitlane';
 
-`package.json` 的 `version` 必须和 git tag 一致，例如 `1.1.0` 对应 `v1.1.0`。推送 tag 后，GitHub Actions 会跑测试、发布 npm，并创建 GitHub Release。
+const repo = await resolveRepo(process.cwd());
+const { server, url, csrfToken } = await listenGitGraph({ repo, host: '127.0.0.1', port: 0 });
+console.log(`Gitlane on ${url}`);
+// ...
+server.close();
+```
+
+Subpath exports are available too: `gitlane/server`, `gitlane/git`, `gitlane/cli`.
+
+## Release
+
+The git tag must match `packages/gitlane/package.json` — tag `v1.2.1` releases `gitlane@1.2.1`.
+Pushing the tag runs GitHub Actions: tests, `npm publish --workspace=packages/gitlane`, then a GitHub Release.
 
 ```bash
-npm version patch   # 或 minor / major
+npm version patch --workspace=packages/gitlane   # or minor / major
 git push origin main --follow-tags
 ```
 
-仓库需要配置 secret `NPM_TOKEN`：在 [npm Access Tokens](https://www.npmjs.com/settings/~/tokens) 生成 **Automation** 类型（不要用 Publish，那种会要求 OTP，GitHub Actions 过不了）。
+The repo needs the `NPM_TOKEN` secret (an **Automation** token from
+[npm Access Tokens](https://www.npmjs.com/settings/~/tokens); a *Publish* token would require OTP and fail in CI).
 
-## 许可
+## License
 
-MIT。见 [LICENSE](LICENSE)。
+MIT. See [LICENSE](LICENSE).

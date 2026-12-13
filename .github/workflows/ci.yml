@@ -16,5 +16,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Verify workspace wiring
+        run: |
+          test -L node_modules/gitlane
+          node -p "require('./packages/gitlane/package.json').name"
       - run: npx playwright install --with-deps chromium
       - run: npm test

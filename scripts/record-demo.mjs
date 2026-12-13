@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { listenGitGraph } from '../src/server.js';
-import { createFixtureRepo } from '../test/helpers.js';
+import { listenGitGraph } from '../packages/gitlane/dist/server.js';
+import { createFixtureRepo } from '../packages/gitlane/test/helpers.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'docs', 'demo.gif');
