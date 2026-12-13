@@ -41,9 +41,11 @@ The default target is `~/.config/alma/plugins/gitlane-sidebar`. Afterwards eithe
 restart Alma or `POST http://127.0.0.1:23001/api/plugins/refresh`; **Alma → Settings
 → Plugins** should list *Gitlane Git Graph*.
 
-`--copy` writes a real directory (plus a `node_modules` symlink back to the
-monorepo so `gitlane`/`zod` resolve); the default symlink keeps `dist/` live while
-you develop.
+Both modes create a real directory at `~/.config/alma/plugins/gitlane-sidebar` (Alma
+scans global plugins with `dirent.isDirectory()`, which skips top-level symlinks) and link
+`node_modules` back to the monorepo so `gitlane`/`zod` resolve. The default mode symlinks
+`manifest.json`, `sidebar.html`, `package.json`, and `dist/` inside that directory so
+rebuilds take effect immediately; `--copy` copies those files instead.
 
 ## Commands
 
@@ -120,6 +122,11 @@ QuickPick/InputBox flows, auto-follow, sidebar navigation + fallback, disposal).
 
 ## Troubleshooting
 
+- **`alma api 400: Local plugin installation requires workspace path`** — Alma 0.4.x's
+  *Settings → Plugins → Install from local folder* dialog sends `source: "local"` to
+  `POST /api/plugins`, which Alma's server rejects without a workspace path. Install via
+  `npm run install:alma-plugin` instead, then refresh with
+  `curl -X POST http://127.0.0.1:23001/api/plugins/refresh` (or restart Alma).
 - **Nothing opens in the sidebar** — check that `gitlane.almaApiUrl` matches the
   running Alma (`POST /api/iab/navigate` must be reachable). The plugin falls back
   to the system browser and shows the URL.

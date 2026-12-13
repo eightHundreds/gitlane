@@ -96,8 +96,12 @@ export async function install(options) {
 	await mkdir(path.dirname(options.dir), { recursive: true });
 	await removeTarget(options.dir);
 
+	// Always create a real directory at options.dir: Alma's scanPluginsDirectory()
+	// uses readdirSync(..., { withFileTypes: true }) and skips entries where
+	// dirent.isDirectory() is false (which includes top-level symlinks).
+	await mkdir(options.dir, { recursive: true });
+
 	if (options.copy) {
-		await mkdir(options.dir, { recursive: true });
 		for (const file of RUNTIME_FILES) {
 			const from = path.join(PACKAGE_ROOT, file);
 			if (await exists(from)) await cp(from, path.join(options.dir, file));
@@ -106,13 +110,22 @@ export async function install(options) {
 			const from = path.join(PACKAGE_ROOT, dir);
 			if (await exists(from)) await cp(from, path.join(options.dir, dir), { recursive: true });
 		}
-		// A copy still needs `gitlane`, `zod`, … — reuse the monorepo's node_modules.
-		const modules = path.join(PACKAGE_ROOT, '..', '..', 'node_modules');
-		if (await exists(modules)) {
-			await symlink(modules, path.join(options.dir, 'node_modules'), 'junction').catch(() => {});
-		}
 	} else {
-		await symlink(PACKAGE_ROOT, options.dir, 'junction');
+		for (const file of RUNTIME_FILES) {
+			const from = path.join(PACKAGE_ROOT, file);
+			if (await exists(from)) await symlink(from, path.join(options.dir, file));
+		}
+		for (const dir of RUNTIME_DIRS) {
+			const from = path.join(PACKAGE_ROOT, dir);
+			if (await exists(from)) await symlink(from, path.join(options.dir, dir), 'junction');
+		}
+	}
+
+	// Reuse the monorepo's hoisted node_modules so `gitlane`, `zod`, and
+	// `monaco-editor` resolve when Alma loads the plugin from ~/.config/alma/plugins.
+	const modules = path.join(PACKAGE_ROOT, '..', '..', 'node_modules');
+	if (await exists(modules)) {
+		await symlink(modules, path.join(options.dir, 'node_modules'), 'junction').catch(() => {});
 	}
 
 	return { target: options.dir, copy: options.copy, manifest };

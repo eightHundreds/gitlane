@@ -30,16 +30,23 @@ describe('scripts/install.mjs', () => {
 		await fs.rm(tmp, { recursive: true, force: true });
 	});
 
-	it('symlinks the built package into the target directory and uninstalls it', async () => {
+	it('installs a real directory with linked runtime files and uninstalls it', async () => {
 		const target = path.join(tmp, 'plugins', 'gitlane-sidebar');
 		const { stdout } = await run(['--dir', target]);
 		assert.match(stdout, /Installed gitlane-sidebar at .*gitlane-sidebar \(symlink\)/);
 		assert.match(stdout, /api\/plugins\/refresh/);
 		assert.match(stdout, /Settings → Plugins/);
 
+		// Alma scans ~/.config/alma/plugins using dirent.isDirectory(), so the
+		// top-level plugin folder itself must be a real directory (not a symlink).
 		const stat = await fs.lstat(target);
-		assert.ok(stat.isSymbolicLink(), 'default install is a symlink');
-		assert.equal(await fs.realpath(target), await fs.realpath(root));
+		assert.ok(stat.isDirectory() && !stat.isSymbolicLink(), 'top-level plugin dir must be a real directory');
+		assert.ok((await fs.lstat(path.join(target, 'dist'))).isSymbolicLink(), 'dist is symlinked for live rebuilds');
+		assert.equal(await fs.realpath(path.join(target, 'dist')), await fs.realpath(path.join(root, 'dist')));
+		assert.equal(
+			await fs.realpath(path.join(target, 'node_modules')),
+			await fs.realpath(path.join(root, '..', '..', 'node_modules'))
+		);
 
 		const manifest = JSON.parse(await fs.readFile(path.join(target, 'manifest.json'), 'utf8'));
 		assert.equal(manifest.id, 'gitlane-sidebar');
@@ -49,7 +56,7 @@ describe('scripts/install.mjs', () => {
 
 		const removed = await run(['--dir', target, '--uninstall']);
 		assert.match(removed.stdout, /Removed gitlane-sidebar/);
-		await assert.rejects(fs.access(target), 'uninstall must remove the link');
+		await assert.rejects(fs.access(target), 'uninstall must remove the plugin directory');
 
 		const again = await run(['--dir', target, '--uninstall']);
 		assert.match(again.stdout, /Nothing installed/);
@@ -81,10 +88,10 @@ describe('scripts/install.mjs', () => {
 	it('replaces a previous installation in the same directory', async () => {
 		const target = path.join(tmp, 'replace', 'gitlane-sidebar');
 		await run(['--dir', target]);
-		assert.ok((await fs.lstat(target)).isSymbolicLink());
+		assert.ok((await fs.lstat(path.join(target, 'dist'))).isSymbolicLink());
 		await run(['--dir', target, '--copy']);
-		const stat = await fs.lstat(target);
-		assert.ok(stat.isDirectory(), 'a symlink is replaced by the copy');
+		const distStat = await fs.lstat(path.join(target, 'dist'));
+		assert.ok(distStat.isDirectory() && !distStat.isSymbolicLink(), 'a linked dist is replaced by the copy');
 		await run(['--dir', target, '--uninstall']);
 	});
 
