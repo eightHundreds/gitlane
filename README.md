@@ -31,6 +31,7 @@ Or install the native binary with Homebrew:
 
 ```bash
 brew tap eightHundreds/gitlane
+brew trust eightHundreds/gitlane   # Homebrew 7+
 brew install gitlane
 ```
 
