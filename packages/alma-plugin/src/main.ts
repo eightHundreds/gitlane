@@ -1,9 +1,14 @@
 import path from 'node:path';
 import type { Disposable, PluginActivation, PluginContext, QuickPickItem, StatusBarItem } from 'alma-plugin-api';
-import { getRepoInfo, resolveRepo } from 'gitlane';
 import { z } from 'zod';
 import { AlmaApiClient, message, type AlmaWorkspace } from './alma-client.js';
-import { GitlaneServerManager, type PluginLogger, type ThemeName } from './server-manager.js';
+import {
+	GitlaneServerManager,
+	getRepoInfo,
+	resolveRepo,
+	type PluginLogger,
+	type ThemeName
+} from './server-manager.js';
 
 export const PLUGIN_ID = 'gitlane-sidebar';
 

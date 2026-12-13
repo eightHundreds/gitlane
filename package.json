@@ -14,7 +14,7 @@
   "scripts": {
     "build": "npm run build --workspace=gitlane && npm run build --workspace=@gitlane/alma-plugin",
     "test": "npm run test --workspace=gitlane && npm run test --workspace=@gitlane/alma-plugin",
-    "start": "node packages/gitlane/dist/cli.js",
+    "start": "packages/gitlane/bin/gitlane",
     "install:alma-plugin": "npm run build && node packages/alma-plugin/scripts/install.mjs"
   }
 }

@@ -12,4 +12,4 @@
 
 **Plugin activation** — Alma imports `manifest.main` (`dist/main.js`) and calls `activate(context)`. Commands are registered with short names (`open`) because Alma prefixes them with the plugin id (`gitlane-sidebar.open`); `context.tools.register` gets an unprefixed tool id plus a `zod` schema. `activate` returns `{ dispose() }`, which must await `stopAll()` so Alma's deactivation timeout never fires.
 
-**Embedded server** — `GitlaneServerManager` owns one `listenGitGraph` server per resolved git root. A fixed `gitlane.port` serves one repo at a time (the previous server is stopped before rebinding); `port: 0` keeps a server per repo. Sidebar navigation goes through Alma's local REST API (`POST /api/iab/navigate`, `POST /api/iab/reload`).
+**Embedded server** — `GitlaneServerManager` owns one Go backend process per resolved git root. A fixed `gitlane.port` serves one repo at a time (the previous process is stopped before rebinding); `port: 0` keeps a process per repo. Sidebar navigation goes through Alma's local REST API (`POST /api/iab/navigate`, `POST /api/iab/reload`).

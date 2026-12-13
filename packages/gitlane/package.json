@@ -1,34 +1,17 @@
 {
   "name": "gitlane",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "license": "MIT",
   "description": "Local web UI for a git commit graph: colored lanes, inline details, and Monaco diffs.",
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./server": {
-      "types": "./dist/server.d.ts",
-      "default": "./dist/server.js"
-    },
-    "./git": {
-      "types": "./dist/git.d.ts",
-      "default": "./dist/git.js"
-    },
-    "./cli": {
-      "types": "./dist/cli.d.ts",
-      "default": "./dist/cli.js"
-    },
     "./package.json": "./package.json"
   },
   "bin": {
-    "gitlane": "dist/cli.js"
+    "gitlane": "bin/gitlane"
   },
   "files": [
+    "bin",
     "dist",
     "LICENSE",
     "README.md"
@@ -54,10 +37,13 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && vite build --config ui/vite.config.ts",
-    "start": "node dist/cli.js",
-    "test": "npm run build && node --test test/*.test.js",
-    "prepublishOnly": "npm run build"
+    "build": "node scripts/build.mjs && tsc -p tsconfig.json && vite build --config ui/vite.config.ts",
+    "build:go": "node scripts/build.mjs --keep-dist",
+    "build:all": "node scripts/build-all.mjs",
+    "postinstall": "node scripts/install-binary.mjs",
+    "start": "./bin/gitlane",
+    "test": "npm run build && go -C go test ./... && node --test test/*.test.js",
+    "prepublishOnly": "npm run build && npm run build:all"
   },
   "engines": {
     "node": ">=18"

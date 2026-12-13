@@ -18,7 +18,13 @@ export type { GitlaneConfig, OpenResult, RefreshResult, StopResult } from './mai
 export { AlmaApiClient, DEFAULT_ALMA_API_URL, message } from './alma-client.js';
 export type { AlmaApiClientOptions, AlmaThread, AlmaWorkspace, FetchLike, NavigateOptions } from './alma-client.js';
 
-export { GitlaneServerManager, buildEmbedUrl } from './server-manager.js';
+export {
+	GitlaneServerManager,
+	buildEmbedUrl,
+	getRepoInfo,
+	gitlaneBinary,
+	resolveRepo
+} from './server-manager.js';
 export type {
 	GitlaneServer,
 	GitlaneServerManagerOptions,

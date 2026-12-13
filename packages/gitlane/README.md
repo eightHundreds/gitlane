@@ -19,6 +19,15 @@ gitlane /path/to/repo
 npx gitlane /path/to/repo
 ```
 
+## Homebrew
+
+```bash
+brew tap eightHundreds/gitlane
+brew install gitlane
+```
+
+Homebrew 安装的是原生二进制（不用 Node 运行），自带 UI 和 Monaco 资源。
+
 默认打开 `http://127.0.0.1:3840/`。常用参数：
 
 ```
@@ -27,20 +36,15 @@ gitlane <repo-path> [--port 3840] [--host 127.0.0.1] [--no-open]
 
 ## 程序化调用
 
-除了 CLI，`gitlane` 也是可嵌入的库：
+后端是原生 Go 二进制，宿主程序通过子进程调用，而不是 `import`：
 
-```js
-import { listenGitGraph, resolveRepo, getCommits, UNCOMMITTED } from 'gitlane';
-
-const repo = await resolveRepo(process.cwd());
-const { server, url, csrfToken } = await listenGitGraph({ repo, host: '127.0.0.1', port: 0 });
-console.log(`Gitlane: ${url}`);
+```bash
+gitlane --json --no-open --port 0 /path/to/repo
+# {"url":"http://127.0.0.1:52341/","host":"127.0.0.1","port":52341,"repo":"…","csrfToken":"…"}
 ```
 
-导出：`createGitGraphServer`、`listenGitGraph`、`formatListenUrl`、`monacoMinDir`、`mutationAllowed`、
-`allowedWriteOrigins`、`MAX_WRITE_BODY`、`resolveRepo`、`getRepoInfo`、`getCommits`、`getCommitDetails`、
-`getCommitComparison`、`getFileAtRevision`、`getFileDiffSides`、`getTagDetails`、`UNCOMMITTED`、`GitError`，
-以及 `Commit` / `CommitDetails` / `GraphLayout` 等类型。子路径导出：`gitlane/server`、`gitlane/git`、`gitlane/cli`。
+`--resolve <path>` 输出仓库顶层路径，`--info <path>` 输出仓库状态 JSON。收到
+`SIGTERM` 即退出。
 
 ## 开发
 
@@ -51,8 +55,10 @@ git clone https://github.com/eightHundreds/gitlane.git
 cd gitlane
 npm install                 # 在仓库根目录安装所有 workspace
 npm run build               # 或 npm run build --workspace=packages/gitlane
-node packages/gitlane/dist/cli.js /path/to/repo
+packages/gitlane/bin/gitlane /path/to/repo
 ```
+
+从源码构建需要 Go 1.22+；发布到 npm 的包已包含 macOS / Linux / Windows 预编译二进制。
 
 ```bash
 npm test                    # 或 npm test --workspace=packages/gitlane
@@ -73,7 +79,7 @@ npm test                    # 或 npm test --workspace=packages/gitlane
 
 ## 发版
 
-`packages/gitlane/package.json` 的 `version` 必须和 git tag 一致，例如 `1.2.1` 对应 `v1.2.1`。推送 tag 后，GitHub Actions 会跑测试、以 `npm publish --workspace=packages/gitlane` 发布 npm，并创建 GitHub Release。
+`packages/gitlane/package.json` 的 `version` 必须和 git tag 一致，例如 `1.3.0` 对应 `v1.3.0`。推送 tag 后，GitHub Actions 会跑测试、以 `npm publish --workspace=packages/gitlane` 发布 npm，并创建 GitHub Release。
 
 ```bash
 npm version patch --workspace=packages/gitlane   # 或 minor / major

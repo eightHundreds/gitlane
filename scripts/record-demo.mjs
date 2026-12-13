@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { listenGitGraph } from '../packages/gitlane/dist/server.js';
+import { listenGitGraph } from '../packages/gitlane/test/spawn-server.js';
 import { createFixtureRepo } from '../packages/gitlane/test/helpers.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

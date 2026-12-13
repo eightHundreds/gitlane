@@ -4,7 +4,7 @@ Workspace monorepo for **Gitlane** — a local web UI for a git commit graph (co
 
 | Package | Description |
 | --- | --- |
-| [`packages/gitlane`](packages/gitlane) | The `gitlane` CLI, the HTTP server, and the browser UI. Published to npm as [`gitlane`](https://www.npmjs.com/package/gitlane). |
+| [`packages/gitlane`](packages/gitlane) | The `gitlane` CLI, the Go HTTP backend, and the browser UI. Published to npm as [`gitlane`](https://www.npmjs.com/package/gitlane). |
 | [`packages/alma-plugin`](packages/alma-plugin) | Alma plugin that embeds the Gitlane graph in Alma's right-hand sidebar, with a status bar button, commands, and the `open_git_graph` AI tool. |
 
 `[CONTEXT.md](CONTEXT.md)` documents the domain vocabulary; `[docs/](docs)` holds assets used in the READMEs.
@@ -14,8 +14,11 @@ Workspace monorepo for **Gitlane** — a local web UI for a git commit graph (co
 ```bash
 npm install
 npm run build
-npm start -- /path/to/repo     # or: node packages/gitlane/dist/cli.js /path/to/repo
+npm start -- /path/to/repo     # or: packages/gitlane/bin/gitlane /path/to/repo
 ```
+
+Building from source needs Go 1.22+ (`go` on `PATH`); the published npm package
+ships prebuilt binaries for macOS, Linux, and Windows.
 
 Install the published CLI globally instead:
 
@@ -24,13 +27,20 @@ npm install -g gitlane
 gitlane /path/to/repo
 ```
 
+Or install the native binary with Homebrew:
+
+```bash
+brew tap eightHundreds/gitlane
+brew install gitlane
+```
+
 ![Gitlane 使用演示：浏览提交图、展开详情、左右 diff、右键分支](https://raw.githubusercontent.com/eightHundreds/gitlane/main/docs/demo.gif)
 
 ## Repository layout
 
 ```
 package.json               npm workspaces root (private, scripts build gitlane first)
-packages/gitlane/          the published `gitlane` package (src, ui, test, dist)
+packages/gitlane/          the published `gitlane` package (go, src, ui, test, dist)
 packages/alma-plugin/      the Alma plugin (src, manifest.json, sidebar.html, scripts, test)
 scripts/record-demo.mjs    regenerates docs/demo.gif (imports packages/gitlane)
 docs/                      README assets
@@ -42,12 +52,11 @@ docs/                      README assets
 npm install              # installs every workspace, hoists shared deps
 npm run build            # builds gitlane first, then @gitlane/alma-plugin
 npm test                 # tests gitlane, then @gitlane/alma-plugin
-npm start                # node packages/gitlane/dist/cli.js
+npm start                # packages/gitlane/bin/gitlane
 npm run install:alma-plugin  # build + link the plugin into ~/.config/alma/plugins
 ```
 
-`packages/alma-plugin` compiles against `gitlane`'s published types, so the root
-`build`/`test` scripts always build `gitlane` first (a clean checkout works).
+The root `build`/`test` scripts always build the Go backend and UI first.
 
 ## Development
 
@@ -56,7 +65,7 @@ git clone https://github.com/eightHundreds/gitlane.git
 cd gitlane
 npm install
 npm run build
-node packages/gitlane/dist/cli.js /path/to/repo
+packages/gitlane/bin/gitlane /path/to/repo
 ```
 
 Try it against the repo itself:
@@ -67,25 +76,21 @@ npm start -- .
 
 ## Programmatic use
 
-`packages/gitlane` also publishes a library entry point, so a host app can embed the
-server instead of shelling out to the CLI:
+The backend is a native binary, so host apps spawn it instead of importing it.
+`--json` prints one startup line with the URL and CSRF token:
 
-```js
-import { listenGitGraph, resolveRepo, getCommits } from 'gitlane';
-
-const repo = await resolveRepo(process.cwd());
-const { server, url, csrfToken } = await listenGitGraph({ repo, host: '127.0.0.1', port: 0 });
-console.log(`Gitlane on ${url}`);
-// ...
-server.close();
+```bash
+gitlane --json --no-open --port 0 /path/to/repo
+# {"url":"http://127.0.0.1:52341/","host":"127.0.0.1","port":52341,"repo":"…","csrfToken":"…"}
 ```
 
-Subpath exports are available too: `gitlane/server`, `gitlane/git`, `gitlane/cli`.
+`--resolve <path>` prints the git top-level and `--info <path>` prints repo state
+as JSON. Send `SIGTERM` to stop the server.
 
 ## Alma plugin
 
 `packages/alma-plugin` wraps the same server as an [Alma](https://alma.dev) plugin:
-it embeds Gitlane in-process, serves the UI with `?embed=alma`, and drives Alma's
+it spawns one Go backend per repository, serves the UI with `?embed=alma`, and drives Alma's
 right-hand Artifact Sidebar through Alma's local REST API (`POST /api/iab/navigate`).
 
 ```bash
@@ -107,7 +112,7 @@ tests are documented in [`packages/alma-plugin/README.md`](packages/alma-plugin/
 
 ## Release
 
-The git tag must match `packages/gitlane/package.json` — tag `v1.2.1` releases `gitlane@1.2.1`.
+The git tag must match `packages/gitlane/package.json` — tag `v1.3.0` releases `gitlane@1.3.0`.
 Pushing the tag runs GitHub Actions: tests, `npm publish --workspace=packages/gitlane`, then a GitHub Release.
 
 ```bash

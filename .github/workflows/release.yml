@@ -19,11 +19,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
       - name: Use an npm that supports trusted publishing
         run: npm install -g npm@latest
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - name: Build backend binaries for every supported platform
+        run: npm run build:all --workspace=gitlane
+      - name: Package release archives (binary + UI + Monaco)
+        run: node packages/gitlane/scripts/package-release.mjs
       - name: Check tag matches packages/gitlane/package.json
         run: |
           TAG="${GITHUB_REF_NAME#v}"
@@ -51,6 +58,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
           fi
+          gh release upload "$GITHUB_REF_NAME" release/*.tar.gz --clobber
       - name: Fail if npm publish did not land
         run: |
           VERSION="$(node -p "require('./packages/gitlane/package.json').version")"

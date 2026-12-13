@@ -1,5 +1,12 @@
-import type { Server } from 'node:http';
-import { listenGitGraph, resolveRepo } from 'gitlane';
+import {
+	execFile,
+	spawn,
+	type ChildProcess
+} from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { promisify } from 'node:util';
 
 export type ThemeName = 'dark' | 'light';
 export type ThemeSource = ThemeName | (() => ThemeName | undefined) | undefined;
@@ -19,21 +26,67 @@ export type GitlaneServerManagerOptions = {
 	/** Theme forwarded to the UI as `?theme=`. */
 	theme?: ThemeSource;
 	logger?: PluginLogger;
-	/** How long `stop()` waits for sockets to drain before giving up. */
+	/** How long `stop()` waits for the process to exit before killing it. */
 	closeTimeoutMs?: number;
 };
 
-/** The object returned by `listenGitGraph()` in the `gitlane` package. */
-export type GitlaneServer = Awaited<ReturnType<typeof listenGitGraph>>;
+export type GitlaneProcess = ChildProcess & { stdout: Readable; stderr: Readable };
+
+/** One running Go backend (one process per resolved git root). */
+export type GitlaneServer = {
+	repo: string;
+	host: string;
+	port: number;
+	url: string;
+	csrfToken: string;
+	process: GitlaneProcess;
+};
 
 export type StartedServer = {
 	repo: string;
 	url: string;
 	embedUrl: string;
 	port: number;
-	server: Server;
 	csrfToken: string;
 };
+
+export type RepoInfo = {
+	repo: string;
+	head: string | null;
+	branch: string | null;
+	detached: boolean;
+	uncommitted: number;
+};
+
+const require = createRequire(import.meta.url);
+const execFileAsync = promisify(execFile);
+
+/** Path to the Go backend shipped inside the `gitlane` package. */
+export function gitlaneBinary(): string {
+	let packageJson: string;
+	try {
+		packageJson = require.resolve('gitlane/package.json');
+	} catch {
+		throw new Error('The gitlane package is not installed');
+	}
+	const name = process.platform === 'win32' ? 'gitlane.exe' : 'gitlane';
+	return path.join(path.dirname(packageJson), 'bin', name);
+}
+
+async function runBinary<T>(args: string[], parse: (stdout: string) => T): Promise<T> {
+	const { stdout } = await execFileAsync(gitlaneBinary(), args, { encoding: 'utf8' });
+	return parse(stdout);
+}
+
+/** Resolve a path to its git top-level (throws when it is not a repo). */
+export function resolveRepo(repoPath: string): Promise<string> {
+	return runBinary(['--resolve', repoPath], (stdout) => stdout.trim());
+}
+
+/** Read HEAD/branch/dirty state without starting a server. */
+export function getRepoInfo(repoPath: string): Promise<RepoInfo> {
+	return runBinary(['--info', repoPath], (stdout) => JSON.parse(stdout) as RepoInfo);
+}
 
 /** `?embed=alma` (plus an optional `&theme=dark|light`) is what the UI reacts to. */
 export function buildEmbedUrl(url: string, theme?: ThemeName): string {
@@ -43,7 +96,8 @@ export function buildEmbedUrl(url: string, theme?: ThemeName): string {
 	return parsed.toString();
 }
 
-function closeServer(server: Server, timeoutMs: number): Promise<void> {
+function stopProcess(child: GitlaneProcess, timeoutMs: number): Promise<void> {
+	if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
 	return new Promise<void>((resolve) => {
 		let settled = false;
 		const finish = () => {
@@ -53,28 +107,100 @@ function closeServer(server: Server, timeoutMs: number): Promise<void> {
 			resolve();
 		};
 		const timer = setTimeout(() => {
-			// Last resort: never let Alma's ~3s deactivation timeout fire.
 			try {
-				server.closeAllConnections?.();
+				child.kill('SIGKILL');
 			} catch {
-				/* already closed */
+				/* already gone */
 			}
 			finish();
 		}, Math.max(0, timeoutMs));
 		timer.unref?.();
-
-		// Keep-alive sockets (undici, Chromium) would otherwise hold close() open.
+		child.once('exit', finish);
 		try {
-			server.closeIdleConnections?.();
-			server.closeAllConnections?.();
-		} catch {
-			/* not listening */
-		}
-		try {
-			server.close(() => finish());
+			child.kill('SIGTERM');
 		} catch {
 			finish();
 		}
+	});
+}
+
+async function spawnServer(
+	repo: string,
+	host: string,
+	port: number,
+	logger?: PluginLogger
+): Promise<GitlaneServer> {
+	const child = spawn(
+		gitlaneBinary(),
+		['--json', '--no-open', '--host', host, '--port', String(port), repo],
+		{ stdio: ['ignore', 'pipe', 'pipe'] }
+	);
+	child.stdout.setEncoding('utf8');
+	child.stderr.setEncoding('utf8');
+	let stdout = '';
+	let stderr = '';
+	child.stderr.on('data', (chunk: string) => {
+		stderr = (stderr + chunk).slice(-4000);
+	});
+	return new Promise<GitlaneServer>((resolve, reject) => {
+		let settled = false;
+		const fail = (error: Error) => {
+			if (settled) return;
+			settled = true;
+			child.removeAllListeners();
+			try {
+				child.kill('SIGKILL');
+			} catch {
+				/* already gone */
+			}
+			reject(error);
+		};
+		child.once('error', (error) => fail(error instanceof Error ? error : new Error(String(error))));
+		child.once('exit', (code, signal) =>
+			fail(
+				new Error(
+					`Gitlane server exited before listening (code ${code ?? 'null'}, signal ${signal ?? 'none'})${
+						stderr ? `: ${stderr.trim()}` : ''
+					}`
+				)
+			)
+		);
+		child.stdout.on('data', (chunk: string) => {
+			stdout += chunk;
+			const newline = stdout.indexOf('\n');
+			if (newline < 0) return;
+			const line = stdout.slice(0, newline).trim();
+			if (!line) return;
+			try {
+				const info = JSON.parse(line) as {
+					url: string;
+					host: string;
+					port: number;
+					repo: string;
+					csrfToken: string;
+				};
+				settled = true;
+				child.removeAllListeners('exit');
+				child.removeAllListeners('error');
+				logger?.info?.(`gitlane: serving ${info.repo} on ${info.url}`);
+				resolve({
+					repo: info.repo,
+					host: info.host,
+					port: info.port,
+					url: info.url,
+					csrfToken: info.csrfToken,
+					process: child
+				});
+			} catch (error) {
+				fail(
+					new Error(
+						`Gitlane server sent invalid startup JSON: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				);
+			}
+		});
 	});
 }
 
@@ -82,8 +208,8 @@ function closeServer(server: Server, timeoutMs: number): Promise<void> {
  * Owns the embedded Gitlane HTTP servers — one per resolved git repository root.
  *
  * `gitlane` serves a single repo per listening server, so switching repos means
- * starting a second server. With a fixed `port` only one repo can be served at a
- * time, so the previous server is stopped before the new one binds.
+ * starting a second process. With a fixed `port` only one repo can be served at a
+ * time, so the previous process is stopped before the new one binds.
  */
 export class GitlaneServerManager {
 	#host: string;
@@ -173,7 +299,6 @@ export class GitlaneServerManager {
 			url: listening.url,
 			embedUrl: buildEmbedUrl(listening.url, this.theme()),
 			port: listening.port,
-			server: listening.server,
 			csrfToken: listening.csrfToken
 		};
 	}
@@ -183,13 +308,12 @@ export class GitlaneServerManager {
 			// A fixed port can only serve one repo: release it before rebinding.
 			await this.#stopOthers(repo);
 		}
-		const listening = await listenGitGraph({ repo, host: this.#host, port: this.#port });
+		const listening = await spawnServer(repo, this.#host, this.#port, this.#logger);
 		if (this.#closed) {
-			await closeServer(listening.server, 0);
+			await stopProcess(listening.process, 0);
 			throw new Error('GitlaneServerManager has been disposed');
 		}
 		this.#servers.set(repo, listening);
-		this.#logger?.info(`gitlane: serving ${repo} on ${listening.url}`);
 		return listening;
 	}
 
@@ -202,8 +326,8 @@ export class GitlaneServerManager {
 		const listening = this.#servers.get(repo);
 		if (!listening) return;
 		this.#servers.delete(repo);
-		this.#logger?.info(`gitlane: stopping server for ${repo}`);
-		await closeServer(listening.server, this.#closeTimeoutMs);
+		this.#logger?.info?.(`gitlane: stopping server for ${repo}`);
+		await stopProcess(listening.process, this.#closeTimeoutMs);
 	}
 
 	/** Stop one repo's server (or every server when `repo` is omitted). */

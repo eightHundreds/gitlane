@@ -2,7 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { createEmptyRepo, createFixtureRepo } from './helpers.js';
-import { listenGitGraph } from '../dist/server.js';
+import { listenGitGraph } from './spawn-server.js';
 
 async function graphPage(browser, colorScheme = 'dark') {
 	const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, colorScheme });

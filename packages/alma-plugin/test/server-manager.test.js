@@ -1,8 +1,19 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenGitGraph } from 'gitlane';
+import net from 'node:net';
 import { GitlaneServerManager, buildEmbedUrl } from '../dist/server-manager.js';
 import { createRepo, removeRepo } from './helpers.js';
+
+function freePort() {
+	return new Promise((resolve, reject) => {
+		const server = net.createServer();
+		server.once('error', reject);
+		server.listen(0, '127.0.0.1', () => {
+			const { port } = server.address();
+			server.close(() => resolve(port));
+		});
+	});
+}
 
 describe('buildEmbedUrl', () => {
 	it('adds ?embed=alma and an optional theme', () => {
@@ -96,9 +107,7 @@ describe('GitlaneServerManager', () => {
 
 	it('releases a fixed port before binding another repository', async () => {
 		// Grab a free port, then force the manager onto it.
-		const probe = await listenGitGraph({ repo: repoA, host: '127.0.0.1', port: 0 });
-		const port = probe.port;
-		await new Promise((resolve) => probe.server.close(resolve));
+		const port = await freePort();
 
 		const manager = new GitlaneServerManager({ host: '127.0.0.1', port });
 		try {

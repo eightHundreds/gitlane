@@ -4,3 +4,5 @@ packages/*/dist/
 .DS_Store
 *.log
 .agents/
+/packages/gitlane/bin/
+/release/

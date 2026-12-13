@@ -3,10 +3,10 @@
 Alma plugin that opens a [Gitlane](../gitlane) commit graph — colored lanes, refs,
 inline details, and Monaco diffs — inside Alma's right-hand sidebar.
 
-The plugin embeds Gitlane's HTTP server **in-process** (`listenGitGraph` from the
-`gitlane` package) and points Alma's Artifact Sidebar at it through Alma's local
-REST API (`POST /api/iab/navigate`). No separate CLI, port juggling, or browser tab
-is needed: the graph follows the thread you are working in.
+The plugin spawns the Gitlane **Go backend** (one process per repository) and points
+Alma's Artifact Sidebar at it through Alma's local REST API (`POST /api/iab/navigate`).
+No separate CLI, port juggling, or browser tab is needed: the graph follows the
+thread you are working in.
 
 ## Features
 
@@ -18,9 +18,8 @@ is needed: the graph follows the thread you are working in.
 - **Auto-follow** — when the view is already open and you activate a thread in a
   different repository, the sidebar switches to that repository's graph.
 - **AI tool** — `open_git_graph` lets Alma's assistant open the graph for a path.
-- **Clean shutdown** — servers are closed on `app.willQuit` and on plugin
-  deactivation (`closeAllConnections`), so Alma's ~3s deactivation timeout is
-  never hit.
+- **Clean shutdown** — backend processes are terminated on `app.willQuit` and on
+  plugin deactivation, so Alma's ~3s deactivation timeout is never hit.
 
 ## Install
 
@@ -91,13 +90,13 @@ reachable.
 ## How it works
 
 ```
-Alma  ──thread.activated──▶  plugin  ──listenGitGraph({ repo })──▶  http://127.0.0.1:PORT/?embed=alma
+Alma  ──thread.activated──▶  plugin  ──spawn gitlane --json──▶  http://127.0.0.1:PORT/?embed=alma
       ◀──POST /api/iab/navigate──  (AlmaApiClient)                ◀──iframe──  Artifact Sidebar
 ```
 
-- `src/server-manager.ts` — one embedded Gitlane server per resolved repo root,
+- `src/server-manager.ts` — one Gitlane backend process per resolved repo root,
   deduplicated in-flight starts, fixed-port handling (stop the previous repo
-  before rebinding), and prompt `close()`.
+  before rebinding), and prompt process shutdown.
 - `src/alma-client.ts` — typed client for `/api/workspaces`, `/api/threads`,
   `/api/threads/:id`, `/api/iab/navigate`, `/api/iab/reload` with an injectable
   `fetch` and `AbortSignal.timeout` protection.
