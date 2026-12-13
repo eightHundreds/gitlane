@@ -1,0 +1,61 @@
+{
+	"name": "@gitlane/alma-plugin",
+	"version": "1.2.1",
+	"license": "MIT",
+	"description": "Alma plugin that embeds the Gitlane commit graph in Alma's sidebar.",
+	"type": "module",
+	"main": "dist/main.js",
+	"types": "dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./main": {
+			"types": "./dist/main.d.ts",
+			"default": "./dist/main.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"manifest.json",
+		"sidebar.html",
+		"scripts",
+		"README.md"
+	],
+	"keywords": [
+		"alma",
+		"alma-plugin",
+		"git",
+		"commit-graph",
+		"diff"
+	],
+	"author": "eightHundreds",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/eightHundreds/gitlane.git",
+		"directory": "packages/alma-plugin"
+	},
+	"homepage": "https://github.com/eightHundreds/gitlane",
+	"bugs": {
+		"url": "https://github.com/eightHundreds/gitlane/issues"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"test": "npm run build && node --test test/*.test.js",
+		"install:alma": "npm run build && node scripts/install.mjs"
+	},
+	"engines": {
+		"node": ">=18"
+	},
+	"dependencies": {
+		"gitlane": "*",
+		"zod": "^3.23.0"
+	},
+	"devDependencies": {
+		"@types/node": "^26.2.0",
+		"alma-plugin-api": "^0.1.2",
+		"typescript": "^7.0.2"
+	}
+}

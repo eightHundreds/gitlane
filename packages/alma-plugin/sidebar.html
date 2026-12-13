@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Gitlane — Git Graph</title>
+	<style>
+		:root {
+			color-scheme: dark light;
+			--bg: #1e1e1e;
+			--fg: #cccccc;
+			--muted: #858585;
+			--border: rgba(128, 128, 128, 0.45);
+			--accent: #0e639c;
+		}
+
+		html[data-theme="light"] {
+			--bg: #ffffff;
+			--fg: #333333;
+			--muted: #6e6e6e;
+			--border: rgba(0, 0, 0, 0.18);
+			--accent: #007acc;
+		}
+
+		* { box-sizing: border-box; }
+
+		html, body {
+			margin: 0;
+			padding: 0;
+			height: 100%;
+			overflow: hidden;
+			background: var(--bg);
+			color: var(--fg);
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif;
+			font-size: 13px;
+		}
+
+		#view {
+			display: block;
+			width: 100%;
+			height: 100%;
+			border: 0;
+			background: var(--bg);
+		}
+
+		#view[hidden] { display: none; }
+
+		#empty {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 10px;
+			height: 100%;
+			padding: 24px;
+			text-align: center;
+			color: var(--muted);
+			line-height: 1.5;
+		}
+
+		#empty[hidden] { display: none; }
+
+		#empty h1 {
+			margin: 0;
+			font-size: 15px;
+			color: var(--fg);
+		}
+
+		#empty code {
+			font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			font-size: 12px;
+			background: rgba(128, 128, 128, 0.16);
+			border-radius: 4px;
+			padding: 2px 6px;
+		}
+
+		#error {
+			max-width: 46ch;
+			color: #e2a0a0;
+			word-break: break-word;
+		}
+
+		#error[hidden] { display: none; }
+	</style>
+</head>
+<body>
+	<iframe id="view" title="Gitlane commit graph" hidden allow="clipboard-read; clipboard-write"></iframe>
+	<div id="empty">
+		<h1>Gitlane Git Graph</h1>
+		<p>Run <code>Git Graph: Open in Sidebar</code> from Alma's command palette, click the <strong>Git Graph</strong> status bar button, or ask Alma to <code>open_git_graph</code>.</p>
+		<p id="error" hidden></p>
+	</div>
+	<script>
+		(function () {
+			var LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i;
+			var view = document.getElementById('view');
+			var empty = document.getElementById('empty');
+			var errorEl = document.getElementById('error');
+
+			function fail(message) {
+				errorEl.textContent = message;
+				errorEl.hidden = false;
+			}
+
+			function setTheme(theme) {
+				if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
+			}
+
+			function setSource(raw) {
+				var url;
+				try {
+					url = new URL(String(raw), window.location.href);
+				} catch (err) {
+					fail('Invalid Gitlane URL.');
+					return false;
+				}
+				if (url.protocol !== 'http:' || !LOOPBACK.test(url.href)) {
+					fail('Refused to embed ' + url.href + ' — only loopback Gitlane servers are allowed.');
+					return false;
+				}
+				errorEl.hidden = true;
+				view.src = url.href;
+				view.hidden = false;
+				empty.hidden = true;
+				return true;
+			}
+
+			// The host page can be pointed at a server either by query string
+			// (?src=http://127.0.0.1:PORT/?embed=alma) or by postMessage from Alma.
+			var params = new URLSearchParams(window.location.search);
+			setTheme((params.get('theme') || '').toLowerCase());
+			var src = params.get('src');
+			if (src) setSource(src);
+
+			window.addEventListener('message', function (event) {
+				var data = event.data;
+				if (!data || typeof data !== 'object') return;
+				if (data.type === 'gitlane:open' || data.type === 'gitlane:navigate' || data.type === 'openGitGraph') {
+					setSource(data.url || data.src);
+					return;
+				}
+				if (data.type === 'gitlane:theme') {
+					setTheme(data.theme);
+					return;
+				}
+				if (data.type === 'gitlane:stop') {
+					view.removeAttribute('src');
+					view.hidden = true;
+					empty.hidden = false;
+					errorEl.hidden = true;
+				}
+			});
+
+			// Relay the embedded app's theme + URL requests back up to Alma.
+			window.addEventListener('message', function (event) {
+				if (event.source !== view.contentWindow) return;
+				var data = event.data;
+				if (!data || typeof data !== 'object') return;
+				if (data.type === 'gitlane:theme' || data.type === 'gitlane:navigate') {
+					try {
+						window.parent.postMessage(data, '*');
+					} catch (err) {
+						/* no parent */
+					}
+				}
+			});
+
+			try {
+				window.parent.postMessage({ type: 'gitlane:ready', embed: true }, '*');
+			} catch (err) {
+				/* not embedded */
+			}
+		})();
+	</script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+{
+	"id": "gitlane-sidebar",
+	"name": "Gitlane Git Graph",
+	"version": "1.2.1",
+	"description": "Open a Gitlane commit graph — colored lanes, inline details, and Monaco diffs — in Alma's sidebar.",
+	"author": {
+		"name": "eightHundreds"
+	},
+	"main": "dist/main.js",
+	"engines": {
+		"alma": "^0.1.0",
+		"node": ">=18"
+	},
+	"type": ["ui", "tool"],
+	"permissions": ["chat:read", "notifications", "tools:register", "settings:write"],
+	"activationEvents": ["onStartup"],
+	"contributes": {
+		"components": {
+			"sidebar": [
+				{
+					"id": "gitlane.sidebarView",
+					"title": "Git Graph",
+					"icon": "git-branch",
+					"order": 30,
+					"component": "sidebar.html"
+				}
+			],
+			"statusBar": [
+				{
+					"id": "gitlane.statusBar",
+					"alignment": "right",
+					"priority": 90,
+					"command": "gitlane-sidebar.open"
+				}
+			]
+		},
+		"commands": [
+			{
+				"id": "gitlane-sidebar.open",
+				"title": "Git Graph: Open in Sidebar"
+			},
+			{
+				"id": "gitlane-sidebar.openRepo",
+				"title": "Git Graph: Open Repository in Sidebar…"
+			},
+			{
+				"id": "gitlane-sidebar.refresh",
+				"title": "Git Graph: Refresh Sidebar View"
+			},
+			{
+				"id": "gitlane-sidebar.stop",
+				"title": "Git Graph: Stop Local Server"
+			}
+		],
+		"tools": [
+			{
+				"id": "open_git_graph",
+				"name": "Open Git Graph",
+				"description": "Open the Gitlane commit graph for a repository in Alma's sidebar."
+			}
+		],
+		"configuration": {
+			"title": "Gitlane",
+			"properties": {
+				"gitlane.autoFollowThread": {
+					"type": "boolean",
+					"default": true,
+					"description": "Switch the sidebar graph to the active thread's repository when the view is already open."
+				},
+				"gitlane.host": {
+					"type": "string",
+					"default": "127.0.0.1",
+					"description": "Interface the embedded Gitlane HTTP server binds to."
+				},
+				"gitlane.port": {
+					"type": "number",
+					"default": 0,
+					"minimum": 0,
+					"maximum": 65535,
+					"description": "Port for the embedded Gitlane server. 0 picks a free port."
+				},
+				"gitlane.almaApiUrl": {
+					"type": "string",
+					"default": "http://127.0.0.1:23001",
+					"description": "Base URL of Alma's local REST API used to open the sidebar view."
+				},
+				"gitlane.defaultRepo": {
+					"type": "string",
+					"default": "",
+					"description": "Repository opened when the active thread has no workspace."
+				}
+			}
+		}
+	}
+}

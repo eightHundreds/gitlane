@@ -1,10 +1,11 @@
 # gitlane-monorepo
 
-Workspace monorepo for **Gitlane** — a local web UI for a git commit graph (colored lanes, inline details, Monaco diffs).
+Workspace monorepo for **Gitlane** — a local web UI for a git commit graph (colored lanes, inline details, Monaco diffs) — and its plugins.
 
 | Package | Description |
 | --- | --- |
 | [`packages/gitlane`](packages/gitlane) | The `gitlane` CLI, the HTTP server, and the browser UI. Published to npm as [`gitlane`](https://www.npmjs.com/package/gitlane). |
+| [`packages/alma-plugin`](packages/alma-plugin) | Alma plugin that embeds the Gitlane graph in Alma's right-hand sidebar, with a status bar button, commands, and the `open_git_graph` AI tool. |
 
 `[CONTEXT.md](CONTEXT.md)` documents the domain vocabulary; `[docs/](docs)` holds assets used in the READMEs.
 
@@ -28,20 +29,25 @@ gitlane /path/to/repo
 ## Repository layout
 
 ```
-package.json            npm workspaces root (private, scripts fan out to packages/*)
-packages/gitlane/       the published `gitlane` package (src, ui, test, dist)
-scripts/record-demo.mjs regenerates docs/demo.gif (imports packages/gitlane)
-docs/                   README assets
+package.json               npm workspaces root (private, scripts build gitlane first)
+packages/gitlane/          the published `gitlane` package (src, ui, test, dist)
+packages/alma-plugin/      the Alma plugin (src, manifest.json, sidebar.html, scripts, test)
+scripts/record-demo.mjs    regenerates docs/demo.gif (imports packages/gitlane)
+docs/                      README assets
 ```
 
 ## Scripts (run from the repo root)
 
 ```bash
-npm install    # installs every workspace, hoists shared deps
-npm run build  # build every workspace that has a build script
-npm test       # test every workspace that has a test script
-npm start      # node packages/gitlane/dist/cli.js
+npm install              # installs every workspace, hoists shared deps
+npm run build            # builds gitlane first, then @gitlane/alma-plugin
+npm test                 # tests gitlane, then @gitlane/alma-plugin
+npm start                # node packages/gitlane/dist/cli.js
+npm run install:alma-plugin  # build + link the plugin into ~/.config/alma/plugins
 ```
+
+`packages/alma-plugin` compiles against `gitlane`'s published types, so the root
+`build`/`test` scripts always build `gitlane` first (a clean checkout works).
 
 ## Development
 
@@ -75,6 +81,29 @@ server.close();
 ```
 
 Subpath exports are available too: `gitlane/server`, `gitlane/git`, `gitlane/cli`.
+
+## Alma plugin
+
+`packages/alma-plugin` wraps the same server as an [Alma](https://alma.dev) plugin:
+it embeds Gitlane in-process, serves the UI with `?embed=alma`, and drives Alma's
+right-hand Artifact Sidebar through Alma's local REST API (`POST /api/iab/navigate`).
+
+```bash
+npm run install:alma-plugin    # build + symlink into ~/.config/alma/plugins/gitlane-sidebar
+# then restart Alma, or: curl -X POST http://127.0.0.1:23001/api/plugins/refresh
+```
+
+- Status bar: `Git Graph` → `<repo> (<branch>)` for the active thread, click to open.
+- Commands: **Git Graph: Open in Sidebar**, **Open Repository in Sidebar…**,
+  **Refresh Sidebar View**, **Stop Local Server**.
+- AI tool: `open_git_graph` (`{ repoPath?: string }`).
+- Settings: `gitlane.autoFollowThread`, `gitlane.host`, `gitlane.port`,
+  `gitlane.almaApiUrl`, `gitlane.defaultRepo`.
+
+The sidebar UI is responsive: at 380–600px the toolbar wraps into compact rows,
+the Date/Author/Commit columns drop out progressively, and the inline details panel
+fits the sidebar. Details, install flags (`--copy`, `--dir`, `--uninstall`), and
+tests are documented in [`packages/alma-plugin/README.md`](packages/alma-plugin/README.md).
 
 ## Release
 
