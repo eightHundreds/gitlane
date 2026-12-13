@@ -110,7 +110,7 @@ describe('activate() against a live mock Alma API', () => {
 		assert.equal(result.branch, 'main');
 		assert.equal(result.openedInSidebar, true);
 		assert.equal(result.warning, undefined);
-		assert.match(result.url, /^http:\/\/127\.0\.0\.1:\d+\/\?embed=alma(?:&theme=(?:dark|light))?$/);
+		assert.match(result.url, /^http:\/\/127\.0\.0\.1:\d+\/\?embed=alma$/);
 
 		assert.equal(alma.state.navigate.length, 1);
 		const call = alma.state.navigate[0];
@@ -258,6 +258,9 @@ describe('activate() against a live mock Alma API', () => {
 		const again = await mock.context.commands.execute('refresh');
 		assert.equal(again.ok, true);
 		assert.match(again.url, /embed=alma/);
+		assert.equal(alma.state.reload.length, 1, 'a restarted server is navigated, not reloaded at a dead URL');
+		assert.equal(alma.state.navigate.length, 2);
+		assert.equal(alma.state.navigate[1].url, again.url);
 		assert.equal((await (await fetch(new URL('/api/health', again.url))).json()).repo, repoA);
 	});
 
@@ -346,6 +349,7 @@ describe('readConfig()', () => {
 			autoFollowThread: true,
 			host: '127.0.0.1',
 			port: 0,
+			idleTimeoutMinutes: 30,
 			almaApiUrl: 'http://127.0.0.1:23001',
 			defaultRepo: ''
 		});
@@ -355,6 +359,7 @@ describe('readConfig()', () => {
 				'gitlane.autoFollowThread': false,
 				'gitlane.host': 'localhost',
 				'gitlane.port': 4123,
+				'gitlane.idleTimeoutMinutes': 45,
 				'gitlane.almaApiUrl': 'http://127.0.0.1:24000',
 				'gitlane.defaultRepo': '/tmp/repo'
 			}
@@ -363,6 +368,7 @@ describe('readConfig()', () => {
 			autoFollowThread: false,
 			host: 'localhost',
 			port: 4123,
+			idleTimeoutMinutes: 45,
 			almaApiUrl: 'http://127.0.0.1:24000',
 			defaultRepo: '/tmp/repo'
 		});

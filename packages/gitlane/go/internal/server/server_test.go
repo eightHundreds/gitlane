@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func runGit(t *testing.T, repo string, args ...string) string {
@@ -59,6 +60,24 @@ func start(t *testing.T, repo string) *Server {
 		Port:      0,
 		UIDir:     filepath.Join(root, "dist", "ui"),
 		MonacoDir: filepath.Join(root, "..", "..", "node_modules", "monaco-editor", "min"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listening.Close() })
+	return listening
+}
+
+func startWithIdleTimeout(t *testing.T, repo string, idleTimeout time.Duration) *Server {
+	t.Helper()
+	root := packageRoot()
+	listening, err := Listen(Options{
+		Repo:        repo,
+		Host:        "127.0.0.1",
+		Port:        0,
+		UIDir:       filepath.Join(root, "dist", "ui"),
+		MonacoDir:   filepath.Join(root, "..", "..", "node_modules", "monaco-editor", "min"),
+		IdleTimeout: idleTimeout,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -226,5 +245,34 @@ func TestStaticAndMonaco(t *testing.T) {
 	traversal := request(t, http.MethodGet, listening.URL+"../package.json", "", nil)
 	if traversal.status != http.StatusNotFound {
 		t.Fatalf("traversal status = %d", traversal.status)
+	}
+}
+
+func TestIdleTimeout(t *testing.T) {
+	repo := newRepo(t)
+	listening := startWithIdleTimeout(t, repo, 700*time.Millisecond)
+
+	time.Sleep(300 * time.Millisecond)
+	if health := request(t, http.MethodGet, listening.URL+"api/health", "", nil); health.status != http.StatusOK {
+		t.Fatalf("health status = %d", health.status)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if health := request(t, http.MethodGet, listening.URL+"api/health", "", nil); health.status != http.StatusOK {
+		t.Fatalf("request should refresh the idle timer, health status = %d", health.status)
+	}
+	select {
+	case <-listening.Done():
+		t.Fatal("server exited while requests were still active")
+	default:
+	}
+
+	select {
+	case <-listening.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("server did not exit after the idle timeout")
+	}
+	if res, err := http.Get(listening.URL + "api/health"); err == nil {
+		res.Body.Close()
+		t.Fatal("idle server still accepts connections")
 	}
 }

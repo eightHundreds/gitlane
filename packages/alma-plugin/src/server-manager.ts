@@ -8,9 +8,6 @@ import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 
-export type ThemeName = 'dark' | 'light';
-export type ThemeSource = ThemeName | (() => ThemeName | undefined) | undefined;
-
 export type PluginLogger = {
 	info(message: string, ...args: unknown[]): void;
 	warn(message: string, ...args: unknown[]): void;
@@ -23,8 +20,8 @@ export type GitlaneServerManagerOptions = {
 	host?: string;
 	/** Port to bind; 0 (the default) lets the OS pick a free port. */
 	port?: number;
-	/** Theme forwarded to the UI as `?theme=`. */
-	theme?: ThemeSource;
+	/** Idle time before the backend exits. 0 disables it. Defaults to 30 minutes. */
+	idleTimeoutMs?: number;
 	logger?: PluginLogger;
 	/** How long `stop()` waits for the process to exit before killing it. */
 	closeTimeoutMs?: number;
@@ -88,11 +85,11 @@ export function getRepoInfo(repoPath: string): Promise<RepoInfo> {
 	return runBinary(['--info', repoPath], (stdout) => JSON.parse(stdout) as RepoInfo);
 }
 
-/** `?embed=alma` (plus an optional `&theme=dark|light`) is what the UI reacts to. */
-export function buildEmbedUrl(url: string, theme?: ThemeName): string {
+/** `?embed=alma` is the only parameter the sidebar UI needs. */
+export function buildEmbedUrl(url: string): string {
 	const parsed = new URL(url);
+	parsed.search = '';
 	parsed.searchParams.set('embed', 'alma');
-	if (theme === 'dark' || theme === 'light') parsed.searchParams.set('theme', theme);
 	return parsed.toString();
 }
 
@@ -128,11 +125,15 @@ async function spawnServer(
 	repo: string,
 	host: string,
 	port: number,
+	idleTimeoutMs: number,
 	logger?: PluginLogger
 ): Promise<GitlaneServer> {
+	const args = ['--json', '--no-open', '--host', host, '--port', String(port)];
+	if (idleTimeoutMs > 0) args.push('--idle-timeout', formatIdleTimeout(idleTimeoutMs));
+	args.push(repo);
 	const child = spawn(
 		gitlaneBinary(),
-		['--json', '--no-open', '--host', host, '--port', String(port), repo],
+		args,
 		{ stdio: ['ignore', 'pipe', 'pipe'] }
 	);
 	child.stdout.setEncoding('utf8');
@@ -204,6 +205,12 @@ async function spawnServer(
 	});
 }
 
+function formatIdleTimeout(ms: number): string {
+	if (ms % 60_000 === 0) return `${ms / 60_000}m`;
+	if (ms % 1_000 === 0) return `${ms / 1_000}s`;
+	return `${ms}ms`;
+}
+
 /**
  * Owns the embedded Gitlane HTTP servers — one per resolved git repository root.
  *
@@ -214,7 +221,7 @@ async function spawnServer(
 export class GitlaneServerManager {
 	#host: string;
 	#port: number;
-	#theme: ThemeSource;
+	#idleTimeoutMs: number;
 	#logger: PluginLogger | undefined;
 	#closeTimeoutMs: number;
 	#servers = new Map<string, GitlaneServer>();
@@ -224,7 +231,9 @@ export class GitlaneServerManager {
 	constructor(options: GitlaneServerManagerOptions = {}) {
 		this.#host = options.host || '127.0.0.1';
 		this.#port = Number.isFinite(options.port) ? Math.trunc(Number(options.port)) : 0;
-		this.#theme = options.theme;
+		const idleTimeout = options.idleTimeoutMs ?? 30 * 60_000;
+		this.#idleTimeoutMs =
+			Number.isFinite(idleTimeout) && idleTimeout >= 0 ? Math.trunc(idleTimeout) : 30 * 60_000;
 		this.#logger = options.logger;
 		this.#closeTimeoutMs = options.closeTimeoutMs ?? 1500;
 	}
@@ -258,16 +267,10 @@ export class GitlaneServerManager {
 		return this.#servers.get(repo)?.url;
 	}
 
-	theme(): ThemeName | undefined {
-		const theme = this.#theme;
-		const value = typeof theme === 'function' ? theme() : theme;
-		return value === 'dark' || value === 'light' ? value : undefined;
-	}
-
-	/** `http://127.0.0.1:PORT/?embed=alma[&theme=…]` for a repo that has a server. */
-	embedUrl(repo: string, theme: ThemeName | undefined = this.theme()): string | undefined {
+	/** `http://127.0.0.1:PORT/?embed=alma` for a repo that has a server. */
+	embedUrl(repo: string): string | undefined {
 		const listening = this.#servers.get(repo);
-		return listening ? buildEmbedUrl(listening.url, theme) : undefined;
+		return listening ? buildEmbedUrl(listening.url) : undefined;
 	}
 
 	/** Resolve a path to its git top-level (throws when it is not a repo). */
@@ -297,7 +300,7 @@ export class GitlaneServerManager {
 		return {
 			repo: listening.repo,
 			url: listening.url,
-			embedUrl: buildEmbedUrl(listening.url, this.theme()),
+			embedUrl: buildEmbedUrl(listening.url),
 			port: listening.port,
 			csrfToken: listening.csrfToken
 		};
@@ -308,12 +311,17 @@ export class GitlaneServerManager {
 			// A fixed port can only serve one repo: release it before rebinding.
 			await this.#stopOthers(repo);
 		}
-		const listening = await spawnServer(repo, this.#host, this.#port, this.#logger);
+		const listening = await spawnServer(repo, this.#host, this.#port, this.#idleTimeoutMs, this.#logger);
 		if (this.#closed) {
 			await stopProcess(listening.process, 0);
 			throw new Error('GitlaneServerManager has been disposed');
 		}
 		this.#servers.set(repo, listening);
+		listening.process.once('exit', () => {
+			if (this.#servers.get(repo) !== listening) return;
+			this.#servers.delete(repo);
+			this.#logger?.info?.(`gitlane: server for ${repo} exited`);
+		});
 		return listening;
 	}
 

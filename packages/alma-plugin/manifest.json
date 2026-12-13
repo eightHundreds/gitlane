@@ -1,7 +1,7 @@
 {
 	"id": "gitlane-sidebar",
 	"name": "Gitlane Git Graph",
-	"version": "1.2.1",
+	"version": "1.2.2",
 	"description": "Open a Gitlane commit graph — colored lanes, inline details, and Monaco diffs — in Alma's sidebar.",
 	"author": {
 		"name": "eightHundreds"
@@ -78,6 +78,12 @@
 					"minimum": 0,
 					"maximum": 65535,
 					"description": "Port for the embedded Gitlane server. 0 picks a free port."
+				},
+				"gitlane.idleTimeoutMinutes": {
+					"type": "number",
+					"default": 30,
+					"minimum": 0,
+					"description": "Stop an Alma-started Gitlane server after this many idle minutes. 0 disables the timeout."
 				},
 				"gitlane.almaApiUrl": {
 					"type": "string",

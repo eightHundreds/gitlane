@@ -15,6 +15,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"gitlane/internal/actions"
 	"gitlane/internal/gitx"
@@ -37,23 +40,28 @@ var mimeTypes = map[string]string{
 }
 
 type Options struct {
-	Repo      string
-	Host      string
-	Port      int
-	UIDir     string
-	MonacoDir string
+	Repo        string
+	Host        string
+	Port        int
+	UIDir       string
+	MonacoDir   string
+	IdleTimeout time.Duration
 }
 
 type Server struct {
-	host      string
-	port      int
-	repo      string
-	uiDir     string
-	monacoDir string
-	csrf      string
-	http      *http.Server
-	listener  net.Listener
-	URL       string
+	host        string
+	port        int
+	repo        string
+	uiDir       string
+	monacoDir   string
+	csrf        string
+	http        *http.Server
+	listener    net.Listener
+	idleTimeout time.Duration
+	lastActive  atomic.Int64
+	done        chan struct{}
+	closeOnce   sync.Once
+	URL         string
 }
 
 func NewCSRFToken() (string, error) {
@@ -80,7 +88,9 @@ func Listen(options Options) (*Server, error) {
 	s := &Server{
 		host: host, port: options.Port, repo: options.Repo,
 		uiDir: options.UIDir, monacoDir: options.MonacoDir, csrf: token,
+		idleTimeout: options.IdleTimeout, done: make(chan struct{}),
 	}
+	s.touch()
 	listener, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(s.port)))
 	if err != nil {
 		return nil, err
@@ -94,6 +104,9 @@ func Listen(options Options) (*Server, error) {
 	go func() {
 		_ = s.http.Serve(listener)
 	}()
+	if s.idleTimeout > 0 {
+		go s.watchIdle()
+	}
 	return s, nil
 }
 
@@ -102,14 +115,22 @@ func (s *Server) Host() string { return s.host }
 func (s *Server) Repo() string { return s.repo }
 func (s *Server) CSRF() string { return s.csrf }
 
+// Done closes when the server shuts down, including after an idle timeout.
+func (s *Server) Done() <-chan struct{} { return s.done }
+
 func (s *Server) Close() error {
-	if s.http == nil {
-		return nil
-	}
-	return s.http.Close()
+	var err error
+	s.closeOnce.Do(func() {
+		close(s.done)
+		if s.http != nil {
+			err = s.http.Close()
+		}
+	})
+	return err
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.touch()
 	path := r.URL.Path
 	if strings.HasPrefix(path, "/api/") {
 		s.handleAPI(w, r)
@@ -138,6 +159,28 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeBody(w, http.StatusNotFound, []byte("Not found"), "text/plain; charset=utf-8", "")
+}
+
+func (s *Server) touch() {
+	s.lastActive.Store(time.Now().UnixNano())
+}
+
+func (s *Server) watchIdle() {
+	for {
+		idleFor := time.Since(time.Unix(0, s.lastActive.Load()))
+		remaining := s.idleTimeout - idleFor
+		if remaining <= 0 {
+			_ = s.Close()
+			return
+		}
+		timer := time.NewTimer(remaining)
+		select {
+		case <-timer.C:
+		case <-s.done:
+			timer.Stop()
+			return
+		}
+	}
 }
 
 func (s *Server) serveVendor(w http.ResponseWriter, rel string) {

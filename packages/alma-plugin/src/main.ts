@@ -6,8 +6,7 @@ import {
 	GitlaneServerManager,
 	getRepoInfo,
 	resolveRepo,
-	type PluginLogger,
-	type ThemeName
+	type PluginLogger
 } from './server-manager.js';
 
 export const PLUGIN_ID = 'gitlane-sidebar';
@@ -30,6 +29,7 @@ export type GitlaneConfig = {
 	autoFollowThread: boolean;
 	host: string;
 	port: number;
+	idleTimeoutMinutes: number;
 	almaApiUrl: string;
 	defaultRepo: string;
 };
@@ -80,10 +80,14 @@ export function readConfig(context: PluginContext): GitlaneConfig {
 
 	const rawPort = Number(read<number | string>('gitlane.port', 0));
 	const port = Number.isFinite(rawPort) && rawPort >= 0 && rawPort <= 65535 ? Math.trunc(rawPort) : 0;
+	const rawIdleTimeout = Number(read<number | string>('gitlane.idleTimeoutMinutes', 30));
+	const idleTimeoutMinutes =
+		Number.isFinite(rawIdleTimeout) && rawIdleTimeout >= 0 ? Math.trunc(rawIdleTimeout) : 30;
 	return {
 		autoFollowThread: read<boolean>('gitlane.autoFollowThread', true) !== false,
 		host: String(read<string>('gitlane.host', '127.0.0.1') || '127.0.0.1'),
 		port,
+		idleTimeoutMinutes,
 		almaApiUrl: String(read<string>('gitlane.almaApiUrl', 'http://127.0.0.1:23001') || 'http://127.0.0.1:23001'),
 		defaultRepo: String(read<string>('gitlane.defaultRepo', '') || '')
 	};
@@ -107,7 +111,7 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 	const serverManager = new GitlaneServerManager({
 		host: config.host,
 		port: config.port,
-		theme: () => currentTheme(),
+		idleTimeoutMs: config.idleTimeoutMinutes * 60_000,
 		logger
 	});
 
@@ -120,15 +124,6 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 	let activeThreadId: string | undefined;
 	let lastOpened: { repo: string; url: string; threadId?: string; workspaceId?: string } | null = null;
 	let disposed = false;
-
-	function currentTheme(): ThemeName | undefined {
-		try {
-			const type = context.ui?.theme?.current?.type;
-			return type === 'light' || type === 'dark' ? type : undefined;
-		} catch {
-			return undefined;
-		}
-	}
 
 	const statusBar: StatusBarItem = track(
 		context.ui.createStatusBarItem({ id: STATUS_BAR_ID, alignment: 'right', priority: 90 })
@@ -358,6 +353,7 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 	async function refresh(): Promise<RefreshResult> {
 		const workspace = await activeWorkspace();
 		const repo = lastOpened?.repo ?? (await toRepo(workspace?.path));
+		const previousUrl = lastOpened?.url ?? null;
 		let url = lastOpened?.url ?? null;
 		if (repo) {
 			try {
@@ -371,12 +367,7 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 		}
 
 		let reloaded = false;
-		try {
-			reloaded = await almaClient.reloadSidebar(lastOpened?.workspaceId ?? workspace?.id);
-		} catch (err) {
-			logger?.warn?.(`gitlane: sidebar reload failed: ${message(err)}`);
-		}
-		if (!reloaded && url) {
+		if (url && url !== previousUrl) {
 			try {
 				reloaded = await almaClient.openInSidebar({
 					url,
@@ -384,7 +375,24 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 					workspaceId: lastOpened?.workspaceId ?? workspace?.id
 				});
 			} catch (err) {
-				logger?.warn?.(`gitlane: sidebar re-open failed: ${message(err)}`);
+				logger?.warn?.(`gitlane: sidebar navigate failed: ${message(err)}`);
+			}
+		} else {
+			try {
+				reloaded = await almaClient.reloadSidebar(lastOpened?.workspaceId ?? workspace?.id);
+			} catch (err) {
+				logger?.warn?.(`gitlane: sidebar reload failed: ${message(err)}`);
+			}
+			if (!reloaded && url) {
+				try {
+					reloaded = await almaClient.openInSidebar({
+						url,
+						threadId: activeThreadId,
+						workspaceId: lastOpened?.workspaceId ?? workspace?.id
+					});
+				} catch (err) {
+					logger?.warn?.(`gitlane: sidebar re-open failed: ${message(err)}`);
+				}
 			}
 		}
 		if (repo && url) lastOpened = { repo, url, threadId: activeThreadId, workspaceId: lastOpened?.workspaceId };

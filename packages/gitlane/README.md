@@ -34,8 +34,11 @@ formula 位于 [`eightHundreds/homebrew-gitlane`](https://github.com/eightHundre
 默认打开 `http://127.0.0.1:3840/`。常用参数：
 
 ```
-gitlane <repo-path> [--port 3840] [--host 127.0.0.1] [--no-open]
+gitlane <repo-path> [--port 3840] [--host 127.0.0.1] [--no-open] [--idle-timeout 30m]
 ```
+
+`--idle-timeout` exits after that long without an HTTP request; omit it (or use
+`0s`) to keep the server running until `SIGTERM`.
 
 ## 程序化调用
 
@@ -47,7 +50,7 @@ gitlane --json --no-open --port 0 /path/to/repo
 ```
 
 `--resolve <path>` 输出仓库顶层路径，`--info <path>` 输出仓库状态 JSON。收到
-`SIGTERM` 即退出。
+`SIGTERM` 即退出；传入 `--idle-timeout 30m` 后，无请求满 30 分钟也会退出。
 
 ## 开发
 
@@ -82,7 +85,7 @@ npm test                    # 或 npm test --workspace=packages/gitlane
 
 ## 发版
 
-`packages/gitlane/package.json` 的 `version` 必须和 git tag 一致，例如 `1.3.0` 对应 `v1.3.0`。推送 tag 后，GitHub Actions 会跑测试、以 `npm publish --workspace=packages/gitlane` 发布 npm，并创建 GitHub Release。
+`packages/gitlane/package.json` 的 `version` 必须和 git tag 一致，例如 `1.3.1` 对应 `v1.3.1`。推送 tag 后，GitHub Actions 会跑测试、以 `npm publish --workspace=packages/gitlane` 发布 npm，并创建 GitHub Release。
 
 ```bash
 npm version patch --workspace=packages/gitlane   # 或 minor / major

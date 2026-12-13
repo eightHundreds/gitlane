@@ -96,6 +96,7 @@ as JSON. Send `SIGTERM` to stop the server.
 `packages/alma-plugin` wraps the same server as an [Alma](https://alma.dev) plugin:
 it spawns one Go backend per repository, serves the UI with `?embed=alma`, and drives Alma's
 right-hand Artifact Sidebar through Alma's local REST API (`POST /api/iab/navigate`).
+Idle backends exit automatically after 30 minutes without a request.
 
 ```bash
 npm run install:alma-plugin    # build + symlink into ~/.config/alma/plugins/gitlane-sidebar
@@ -106,7 +107,7 @@ npm run install:alma-plugin    # build + symlink into ~/.config/alma/plugins/git
 - Commands: **Git Graph: Open in Sidebar**, **Open Repository in Sidebar…**,
   **Refresh Sidebar View**, **Stop Local Server**.
 - AI tool: `open_git_graph` (`{ repoPath?: string }`).
-- Settings: `gitlane.autoFollowThread`, `gitlane.host`, `gitlane.port`,
+- Settings: `gitlane.autoFollowThread`, `gitlane.host`, `gitlane.port`, `gitlane.idleTimeoutMinutes`,
   `gitlane.almaApiUrl`, `gitlane.defaultRepo`.
 
 The sidebar UI is responsive: at 380–600px the toolbar wraps into compact rows,
@@ -116,7 +117,7 @@ tests are documented in [`packages/alma-plugin/README.md`](packages/alma-plugin/
 
 ## Release
 
-The git tag must match `packages/gitlane/package.json` — tag `v1.3.0` releases `gitlane@1.3.0`.
+The git tag must match `packages/gitlane/package.json` — tag `v1.3.1` releases `gitlane@1.3.1`.
 Pushing the tag also uploads `gitlane-<version>-<os>-<arch>.tar.gz` assets for Homebrew.
 When releasing a new version, bump the formula in `homebrew-gitlane` (asset IDs and sha256).
 Pushing the tag runs GitHub Actions: tests, `npm publish --workspace=packages/gitlane`, then a GitHub Release.

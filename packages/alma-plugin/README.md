@@ -18,8 +18,8 @@ thread you are working in.
 - **Auto-follow** — when the view is already open and you activate a thread in a
   different repository, the sidebar switches to that repository's graph.
 - **AI tool** — `open_git_graph` lets Alma's assistant open the graph for a path.
-- **Clean shutdown** — backend processes are terminated on `app.willQuit` and on
-  plugin deactivation, so Alma's ~3s deactivation timeout is never hit.
+- **Clean shutdown** — backend processes exit after 30 idle minutes by default,
+  and are also terminated on `app.willQuit` and plugin deactivation.
 
 ## Install
 
@@ -68,7 +68,7 @@ thread's workspace). Returns:
   "ok": true,
   "repo": "/Users/me/code/project",
   "branch": "main",
-  "url": "http://127.0.0.1:53411/?embed=alma&theme=dark",
+  "url": "http://127.0.0.1:53411/?embed=alma",
   "openedInSidebar": true
 }
 ```
@@ -84,6 +84,7 @@ reachable.
 | `gitlane.autoFollowThread` | boolean | `true` | Switch the sidebar graph when a thread in another repository is activated. |
 | `gitlane.host` | string | `"127.0.0.1"` | Interface the embedded Gitlane server binds to. |
 | `gitlane.port` | number | `0` | Port for the embedded server (`0` = OS-assigned). A fixed port serves one repository at a time. |
+| `gitlane.idleTimeoutMinutes` | number | `30` | Exit an Alma-started backend after this many minutes without an HTTP request (`0` disables it). |
 | `gitlane.almaApiUrl` | string | `"http://127.0.0.1:23001"` | Alma's local REST API. |
 | `gitlane.defaultRepo` | string | `""` | Repository to open when the active thread has no workspace. |
 
@@ -96,7 +97,7 @@ Alma  ──thread.activated──▶  plugin  ──spawn gitlane --json──�
 
 - `src/server-manager.ts` — one Gitlane backend process per resolved repo root,
   deduplicated in-flight starts, fixed-port handling (stop the previous repo
-  before rebinding), and prompt process shutdown.
+  before rebinding), idle-timeout cleanup, and prompt process shutdown.
 - `src/alma-client.ts` — typed client for `/api/workspaces`, `/api/threads`,
   `/api/threads/:id`, `/api/iab/navigate`, `/api/iab/reload` with an injectable
   `fetch` and `AbortSignal.timeout` protection.

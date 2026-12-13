@@ -11,22 +11,24 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"gitlane/internal/gitx"
 	"gitlane/internal/server"
 )
 
 type cliOptions struct {
-	repo      string
-	port      int
-	host      string
-	open      bool
-	help      bool
-	json      bool
-	resolve   string
-	info      string
-	uiDir     string
-	monacoDir string
+	repo        string
+	port        int
+	host        string
+	open        bool
+	help        bool
+	json        bool
+	resolve     string
+	info        string
+	uiDir       string
+	monacoDir   string
+	idleTimeout time.Duration
 }
 
 func parseArgs(argv []string) (cliOptions, error) {
@@ -85,6 +87,16 @@ func parseArgs(argv []string) (cliOptions, error) {
 				return options, fmt.Errorf("missing value for --monaco-dir")
 			}
 			options.monacoDir = argv[i]
+		case "--idle-timeout":
+			i++
+			if i >= len(argv) {
+				return options, fmt.Errorf("missing value for --idle-timeout")
+			}
+			idleTimeout, err := time.ParseDuration(argv[i])
+			if err != nil || idleTimeout < 0 {
+				return options, fmt.Errorf("invalid idle timeout: %s", argv[i])
+			}
+			options.idleTimeout = idleTimeout
 		case "--help", "-h":
 			options.help = true
 		default:
@@ -102,9 +114,11 @@ func parseArgs(argv []string) (cliOptions, error) {
 
 func printUsage() {
 	fmt.Print(`Usage: gitlane <repo-path> [--port 3840] [--host 127.0.0.1] [--no-open]
+                      [--idle-timeout 30m]
 
 Start a local web server that reads/writes the given git repository and
-opens Gitlane in the browser (Monaco diffs).
+opens Gitlane in the browser (Monaco diffs). --idle-timeout exits after that
+long without an HTTP request (0s disables it).
 `)
 }
 
@@ -265,6 +279,7 @@ func run() int {
 	}
 	listening, err := server.Listen(server.Options{
 		Repo: repo, Host: options.host, Port: options.port, UIDir: uiDir, MonacoDir: monacoDir,
+		IdleTimeout: options.idleTimeout,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -287,7 +302,11 @@ func run() int {
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	<-signals
+	select {
+	case <-signals:
+	case <-listening.Done():
+		fmt.Fprintln(os.Stderr, "Gitlane idle timeout reached; shutting down.")
+	}
 	_ = listening.Close()
 	return 0
 }

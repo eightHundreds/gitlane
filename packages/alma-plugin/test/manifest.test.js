@@ -17,7 +17,7 @@ describe('manifest.json (Alma 0.4.x plugin schema)', () => {
 	it('declares identity, entry points, and engines', async () => {
 		assert.equal(manifest.id, PLUGIN_ID);
 		assert.equal(manifest.name, 'Gitlane Git Graph');
-		assert.equal(manifest.version, '1.2.1');
+		assert.equal(manifest.version, '1.2.2');
 		assert.equal(manifest.version, pkg.version, 'manifest version must track package.json');
 		assert.match(manifest.version, SEMVER);
 		assert.ok(manifest.description.length > 20, 'description should explain the plugin');
@@ -95,6 +95,7 @@ describe('manifest.json (Alma 0.4.x plugin schema)', () => {
 			'gitlane.autoFollowThread',
 			'gitlane.defaultRepo',
 			'gitlane.host',
+			'gitlane.idleTimeoutMinutes',
 			'gitlane.port'
 		]);
 		assert.equal(properties['gitlane.autoFollowThread'].type, 'boolean');
@@ -105,6 +106,9 @@ describe('manifest.json (Alma 0.4.x plugin schema)', () => {
 		assert.equal(properties['gitlane.port'].default, 0);
 		assert.equal(properties['gitlane.port'].minimum, 0);
 		assert.equal(properties['gitlane.port'].maximum, 65535);
+		assert.equal(properties['gitlane.idleTimeoutMinutes'].type, 'number');
+		assert.equal(properties['gitlane.idleTimeoutMinutes'].default, 30);
+		assert.equal(properties['gitlane.idleTimeoutMinutes'].minimum, 0);
 		assert.equal(properties['gitlane.almaApiUrl'].type, 'string');
 		assert.equal(properties['gitlane.almaApiUrl'].default, 'http://127.0.0.1:23001');
 		assert.equal(properties['gitlane.defaultRepo'].type, 'string');

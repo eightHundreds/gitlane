@@ -16,12 +16,9 @@ function freePort() {
 }
 
 describe('buildEmbedUrl', () => {
-	it('adds ?embed=alma and an optional theme', () => {
+	it('adds only ?embed=alma and resets other parameters', () => {
 		assert.equal(buildEmbedUrl('http://127.0.0.1:4000/'), 'http://127.0.0.1:4000/?embed=alma');
-		assert.equal(buildEmbedUrl('http://127.0.0.1:4000/', 'dark'), 'http://127.0.0.1:4000/?embed=alma&theme=dark');
-		assert.equal(buildEmbedUrl('http://127.0.0.1:4000/?x=1', 'light'), 'http://127.0.0.1:4000/?x=1&embed=alma&theme=light');
-		// only real themes are forwarded
-		assert.equal(buildEmbedUrl('http://127.0.0.1:4000/', undefined), 'http://127.0.0.1:4000/?embed=alma');
+		assert.equal(buildEmbedUrl('http://127.0.0.1:4000/?x=1&theme=dark'), 'http://127.0.0.1:4000/?embed=alma');
 	});
 });
 
@@ -40,12 +37,12 @@ describe('GitlaneServerManager', () => {
 	});
 
 	it('starts, serves health and the embed UI, reuses the server, and stops cleanly', async () => {
-		const manager = new GitlaneServerManager({ host: '127.0.0.1', port: 0, theme: 'dark' });
+		const manager = new GitlaneServerManager({ host: '127.0.0.1', port: 0 });
 		try {
 			const started = await manager.start(repoA);
 			assert.equal(started.repo, repoA);
 			assert.match(started.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
-			assert.equal(started.embedUrl, `${started.url}?embed=alma&theme=dark`);
+			assert.equal(started.embedUrl, `${started.url}?embed=alma`);
 			assert.equal(manager.embedUrl(repoA), started.embedUrl);
 			assert.deepEqual(manager.repos, [repoA]);
 
@@ -86,14 +83,14 @@ describe('GitlaneServerManager', () => {
 	});
 
 	it('serves a second repository on its own port', async () => {
-		const manager = new GitlaneServerManager({ host: '127.0.0.1', port: 0, theme: () => 'light' });
+		const manager = new GitlaneServerManager({ host: '127.0.0.1', port: 0 });
 		try {
 			const alpha = await manager.start(repoA);
 			const beta = await manager.start(repoB);
 			assert.notEqual(alpha.port, beta.port);
 			assert.equal(manager.size, 2);
 			assert.deepEqual(manager.repos.sort(), [repoA, repoB].sort());
-			assert.equal(manager.embedUrl(repoB), `${beta.url}?embed=alma&theme=light`);
+			assert.equal(manager.embedUrl(repoB), `${beta.url}?embed=alma`);
 			const health = await (await fetch(`${beta.url}api/health`)).json();
 			assert.equal(health.repo, repoB);
 			// stopping one leaves the other running
@@ -150,6 +147,25 @@ describe('GitlaneServerManager', () => {
 		try {
 			await assert.rejects(manager.start('/definitely/not/a/git/repo'));
 			assert.equal(manager.size, 0);
+		} finally {
+			await manager.dispose();
+		}
+	});
+
+	it('stops an idle backend and starts a fresh one on the next call', async () => {
+		const manager = new GitlaneServerManager({ host: '127.0.0.1', port: 0, idleTimeoutMs: 1_000 });
+		try {
+			const started = await manager.start(repoA);
+			const deadline = Date.now() + 4_000;
+			while (manager.size > 0 && Date.now() < deadline) {
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			assert.equal(manager.size, 0, 'idle backend should exit and leave the manager cache');
+			await assert.rejects(fetch(started.url), 'idle backend must stop listening');
+
+			const again = await manager.start(repoA);
+			assert.equal(manager.size, 1);
+			assert.equal((await (await fetch(`${again.url}api/health`)).json()).repo, repoA);
 		} finally {
 			await manager.dispose();
 		}

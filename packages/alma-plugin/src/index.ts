@@ -29,7 +29,5 @@ export type {
 	GitlaneServer,
 	GitlaneServerManagerOptions,
 	PluginLogger,
-	StartedServer,
-	ThemeName,
-	ThemeSource
+	StartedServer
 } from './server-manager.js';
