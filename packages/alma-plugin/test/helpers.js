@@ -43,6 +43,8 @@ export async function removeRepo(repo) {
 export async function createMockAlma() {
 	const state = {
 		workspaces: [],
+		herdrWorkspaces: [],
+		iabTargets: [],
 		threads: new Map(),
 		navigate: [],
 		reload: [],
@@ -70,7 +72,25 @@ export async function createMockAlma() {
 		};
 
 		try {
-			if (req.method === 'GET' && url.pathname === '/api/workspaces') return send(200, state.workspaces);
+			if (req.method === 'GET' && url.pathname === '/api/workspaces') {
+				const includeHidden = url.searchParams.get('includeHiddenTemporary') === 'true';
+				const list = includeHidden
+					? state.workspaces
+					: state.workspaces.filter((ws) => ws.showInList !== false);
+				return send(200, list);
+			}
+			const wsMatch = url.pathname.match(/^\/api\/workspaces\/([^/]+)$/);
+			if (req.method === 'GET' && wsMatch) {
+				const id = decodeURIComponent(wsMatch[1]);
+				const ws = state.workspaces.find((w) => w.id === id);
+				return ws ? send(200, ws) : send(404, { error: 'workspace not found' });
+			}
+			if (req.method === 'GET' && url.pathname === '/api/herdr/workspaces') {
+				return send(200, { workspaces: state.herdrWorkspaces });
+			}
+			if (req.method === 'GET' && url.pathname === '/api/iab/status') {
+				return send(200, { targets: state.iabTargets });
+			}
 			if (req.method === 'GET' && url.pathname === '/api/threads') return send(200, [...state.threads.values()]);
 
 			const threadMatch = url.pathname.match(/^\/api\/threads\/([^/]+)$/);

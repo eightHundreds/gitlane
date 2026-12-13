@@ -35,6 +35,12 @@ export type NavigateOptions = {
 	workspaceId?: string;
 };
 
+export type AlmaIabTarget = {
+	workspaceId?: string;
+	url?: string;
+	title?: string;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null;
 }
@@ -67,6 +73,28 @@ function normalizeThread(value: unknown): AlmaThread | undefined {
 		workspaceId: asString(value.workspaceId),
 		artifactWorkspaceId: asString(value.artifactWorkspaceId)
 	};
+}
+
+function normalizeHerdrWorkspace(value: unknown): AlmaWorkspace | undefined {
+	if (!isRecord(value)) return undefined;
+	const folder = asString(value.folder) ?? asString(value.path);
+	const id = asString(value.workspace_id) ?? asString(value.id) ?? folder;
+	if (!id || !folder) return undefined;
+	return {
+		...value,
+		id,
+		path: folder,
+		name: asString(value.label) ?? asString(value.name) ?? folder.split('/').filter(Boolean).pop() ?? folder
+	};
+}
+
+function normalizeIabTarget(value: unknown): AlmaIabTarget | undefined {
+	if (!isRecord(value)) return undefined;
+	const workspaceId = asString(value.workspaceId) ?? asString(value.workspace);
+	const url = asString(value.url);
+	const title = asString(value.title);
+	if (!workspaceId && !url) return undefined;
+	return { workspaceId, url, title };
 }
 
 function pickList<T>(value: unknown, key: string, map: (item: unknown) => T | undefined): T[] {
@@ -120,8 +148,41 @@ export class AlmaApiClient {
 		}
 	}
 
-	async listWorkspaces(): Promise<AlmaWorkspace[]> {
-		return pickList(await this.#request<unknown>('/api/workspaces'), 'workspaces', normalizeWorkspace);
+	async listWorkspaces(options: { includeHidden?: boolean } = {}): Promise<AlmaWorkspace[]> {
+		const includeHidden = options.includeHidden !== false;
+		const query = includeHidden ? '?includeHiddenTemporary=true&includeWorktrees=true' : '';
+		return pickList(await this.#request<unknown>(`/api/workspaces${query}`), 'workspaces', normalizeWorkspace);
+	}
+
+	async getWorkspace(id: string): Promise<AlmaWorkspace | undefined> {
+		if (!id) return undefined;
+		try {
+			const data = await this.#request<unknown>(`/api/workspaces/${encodeURIComponent(id)}`);
+			if (isRecord(data) && isRecord(data.workspace)) return normalizeWorkspace(data.workspace);
+			return normalizeWorkspace(data);
+		} catch {
+			return undefined;
+		}
+	}
+
+	async listHerdrWorkspaces(): Promise<AlmaWorkspace[]> {
+		try {
+			return pickList(
+				await this.#request<unknown>('/api/herdr/workspaces'),
+				'workspaces',
+				normalizeHerdrWorkspace
+			);
+		} catch {
+			return [];
+		}
+	}
+
+	async listIabTargets(): Promise<AlmaIabTarget[]> {
+		try {
+			return pickList(await this.#request<unknown>('/api/iab/status'), 'targets', normalizeIabTarget);
+		} catch {
+			return [];
+		}
 	}
 
 	async listThreads(limit?: number): Promise<AlmaThread[]> {
@@ -153,6 +214,8 @@ export class AlmaApiClient {
 		if (!thread) return undefined;
 		const workspaceId = thread.artifactWorkspaceId || thread.workspaceId;
 		if (!workspaceId) return undefined;
+		const direct = await this.getWorkspace(workspaceId);
+		if (direct) return direct;
 		try {
 			const workspaces = await this.listWorkspaces();
 			const match = workspaces.find((workspace) => workspace.id === workspaceId);

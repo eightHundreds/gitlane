@@ -300,6 +300,35 @@ describe('activate() against a live mock Alma API', () => {
 		await plugin.dispose();
 	});
 
+	it('resolves the active sidebar IAB workspace when the chat workspace is not a git repo', async () => {
+		alma.addWorkspace({ id: 'ws-hidden', name: 'Hidden Repo', path: repoB, showInList: false });
+		alma.state.iabTargets.push({ workspaceId: 'ws-hidden', url: 'http://127.0.0.1:5000/' });
+		await mock.emit('thread.activated', { threadId: 'thread-plain' });
+
+		const result = await mock.context.commands.execute('open');
+		assert.equal(result.ok, true);
+		assert.equal(result.repo, repoB);
+		assert.equal(result.openedInSidebar, true);
+		assert.equal(alma.state.navigate.at(-1).workspace, 'ws-hidden');
+	});
+
+	it('includes Herdr workspaces and hidden workspaces in QuickPick without duplicates', async () => {
+		alma.state.herdrWorkspaces.push(
+			{ workspace_id: 'hc:sp1', label: 'herdr-alpha', folder: repoA },
+			{ workspace_id: 'hc:sp2', label: 'herdr-beta', folder: repoB }
+		);
+		mock.quickPickQueue.push((items) => {
+			assert.ok(items.some((item) => item.value === repoA), 'includes repoA');
+			assert.ok(items.some((item) => item.value === repoB), 'includes repoB');
+			assert.equal(items.filter((item) => item.value === repoA).length, 1, 'deduplicates repoA');
+			return repoB;
+		});
+
+		const result = await mock.context.commands.execute('openRepo');
+		assert.equal(result.ok, true);
+		assert.equal(result.repo, repoB);
+	});
+
 	it('keeps command ids aligned with manifest.json', () => {
 		assert.equal(COMMAND_IDS.open, `${manifest.id}.open`);
 		assert.equal(COMMAND_IDS.openRepo, `${manifest.id}.openRepo`);

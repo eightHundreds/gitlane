@@ -171,8 +171,55 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 		}
 	}
 
+	async function currentThreadId(): Promise<string | undefined> {
+		if (activeThreadId) return activeThreadId;
+		try {
+			const active = await context.chat?.getActiveThread?.();
+			if (active?.id) {
+				activeThreadId = active.id;
+				return active.id;
+			}
+		} catch {
+			/* ignore when chat:read is unavailable */
+		}
+		return undefined;
+	}
+
 	async function activeWorkspace(): Promise<AlmaWorkspace | undefined> {
-		return workspaceForThread(activeThreadId);
+		const threadId = await currentThreadId();
+		return workspaceForThread(threadId);
+	}
+
+	async function allCandidateWorkspaces(): Promise<AlmaWorkspace[]> {
+		const [herdr, alma] = await Promise.all([
+			almaClient.listHerdrWorkspaces().catch(() => [] as AlmaWorkspace[]),
+			almaClient.listWorkspaces().catch((err) => {
+				logger?.warn?.(`gitlane: cannot list Alma workspaces: ${message(err)}`);
+				return [] as AlmaWorkspace[];
+			})
+		]);
+		return [...herdr, ...alma];
+	}
+
+	async function activeSidebarRepo(): Promise<{ repo: string; workspace?: AlmaWorkspace } | null> {
+		const targets = await almaClient.listIabTargets();
+		for (const target of targets) {
+			if (!target.workspaceId) continue;
+			const workspace = await almaClient.getWorkspace(target.workspaceId);
+			const repo = await toRepo(workspace?.path);
+			if (repo) return { repo, workspace };
+		}
+		return null;
+	}
+
+	async function workspaceForRepo(repo: string): Promise<AlmaWorkspace | undefined> {
+		const current = await activeWorkspace();
+		if (current && (await toRepo(current.path)) === repo) return current;
+		const almaWorkspaces = await almaClient.listWorkspaces().catch(() => [] as AlmaWorkspace[]);
+		for (const workspace of almaWorkspaces) {
+			if ((await toRepo(workspace.path)) === repo) return workspace;
+		}
+		return current;
 	}
 
 	async function openExternal(url: string): Promise<boolean> {
@@ -188,15 +235,12 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 
 	async function pickRepoFromAlma(): Promise<string | null> {
 		const items: QuickPickItem<string>[] = [];
-		let workspaces: AlmaWorkspace[] = [];
-		try {
-			workspaces = await almaClient.listWorkspaces();
-		} catch (err) {
-			logger?.warn?.(`gitlane: cannot list Alma workspaces: ${message(err)}`);
-		}
+		const seen = new Set<string>();
+		const workspaces = await allCandidateWorkspaces();
 		for (const workspace of workspaces) {
 			const repo = await toRepo(workspace.path);
-			if (!repo) continue;
+			if (!repo || seen.has(repo)) continue;
+			seen.add(repo);
 			items.push({
 				label: workspace.name || basename(repo),
 				description: repo,
@@ -235,31 +279,38 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 		return repo;
 	}
 
-	async function pickRepoPath(explicit?: unknown): Promise<string | null> {
+	async function pickRepoTarget(explicit?: unknown): Promise<{ repo: string; workspaceId?: string } | null> {
 		if (typeof explicit === 'string' && explicit.trim()) {
 			const repo = await toRepo(explicit);
-			if (repo) return repo;
+			if (repo) return { repo };
 			notify(`Not a git repository: ${explicit.trim()}`, 'warning');
 		}
-		const fromThread = await toRepo((await activeWorkspace())?.path);
-		if (fromThread) return fromThread;
+		const currentWs = await activeWorkspace();
+		const fromThread = await toRepo(currentWs?.path);
+		if (fromThread) return { repo: fromThread, workspaceId: currentWs?.id };
+		const fromSidebar = await activeSidebarRepo();
+		if (fromSidebar) return { repo: fromSidebar.repo, workspaceId: fromSidebar.workspace?.id };
 		const fromConfig = await toRepo(config.defaultRepo);
-		if (fromConfig) return fromConfig;
-		return pickRepoFromAlma();
+		if (fromConfig) return { repo: fromConfig };
+		const picked = await pickRepoFromAlma();
+		return picked ? { repo: picked } : null;
 	}
 
-	async function openResolvedRepo(repo: string, options: { announce?: boolean } = {}): Promise<OpenResult> {
+	async function openResolvedRepo(
+		repo: string,
+		options: { announce?: boolean; workspaceId?: string } = {}
+	): Promise<OpenResult> {
 		const started = await serverManager.start(repo);
 		const url = serverManager.embedUrl(repo) ?? started.embedUrl;
 		const info = await getRepoInfo(repo).catch(() => null);
 		const branch = info?.branch ?? null;
-		const workspace = await activeWorkspace();
-		const threadId = activeThreadId;
+		const threadId = await currentThreadId();
+		const workspaceId = options.workspaceId ?? (await workspaceForRepo(repo))?.id;
 
 		let openedInSidebar = false;
 		let warning: string | undefined;
 		try {
-			openedInSidebar = await almaClient.openInSidebar({ url, threadId, workspaceId: workspace?.id });
+			openedInSidebar = await almaClient.openInSidebar({ url, threadId, workspaceId });
 		} catch (err) {
 			warning = `Alma sidebar navigation failed: ${message(err)}`;
 			if (options.announce !== false) {
@@ -268,7 +319,7 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 			}
 		}
 
-		lastOpened = { repo, url, threadId, workspaceId: workspace?.id };
+		lastOpened = { repo, url, threadId, workspaceId };
 		updateStatusBar(repo, branch);
 		return {
 			ok: true,
@@ -284,16 +335,18 @@ export async function activate(context: PluginContext): Promise<PluginActivation
 		repoArg?: unknown,
 		options: { forcePick?: boolean; announce?: boolean } = {}
 	): Promise<OpenResult> {
-		const repo = options.forcePick ? await pickRepoFromAlma() : await pickRepoPath(repoArg);
-		if (!repo) {
+		const target: { repo: string; workspaceId?: string } | null = options.forcePick
+			? await pickRepoFromAlma().then((repo) => (repo ? { repo } : null))
+			: await pickRepoTarget(repoArg);
+		if (!target) {
 			return { ok: false, repo: null, branch: null, url: null, openedInSidebar: false, cancelled: true };
 		}
 		try {
-			return await openResolvedRepo(repo, options);
+			return await openResolvedRepo(target.repo, { ...options, workspaceId: target.workspaceId });
 		} catch (err) {
-			const text = `Git Graph could not open ${repo}: ${message(err)}`;
+			const text = `Git Graph could not open ${target.repo}: ${message(err)}`;
 			if (options.announce !== false) notify(text, 'error');
-			return { ok: false, repo, branch: null, url: null, openedInSidebar: false, warning: text };
+			return { ok: false, repo: target.repo, branch: null, url: null, openedInSidebar: false, warning: text };
 		}
 	}
 
