@@ -392,6 +392,56 @@ describe('browser graph + Monaco (playwright if available)', () => {
 		}
 	});
 
+	it('right-clicking the toolbar branch label or branch commit renames the branch', async (t) => {
+		if (!chromium) {
+			t.skip('playwright is not installed');
+			return;
+		}
+		let browser;
+		let isolated;
+		let isoServer;
+		try {
+			browser = await chromium.launch({ headless: true });
+		} catch (err) {
+			t.skip(`chromium unavailable: ${err.message}`);
+			return;
+		}
+		try {
+			isolated = await createFixtureRepo();
+			isoServer = await listenGitGraph({ repo: isolated.repo, host: '127.0.0.1', port: 0 });
+			const page = await graphPage(browser);
+			await page.goto(isoServer.url, { waitUntil: 'networkidle' });
+			await page.waitForSelector('tr.commit', { timeout: 10000 });
+
+			const toolbarMenu = await menuLabels(page, page.locator('#branchLabel'));
+			for (const label of ['Rename branch', 'Copy branch name']) {
+				assert.ok(toolbarMenu.some((l) => l.includes(label)), `toolbar branch menu missing ${label}: ${toolbarMenu.join(' | ')}`);
+			}
+			await page.locator('#contextMenu button', { hasText: 'Rename branch' }).click();
+			await page.waitForSelector('#dialog:not([hidden])');
+			assert.equal(await page.inputValue('#rnName'), 'main');
+			await page.fill('#rnName', 'trunk');
+			await page.click('#dialogOk');
+			await page.waitForFunction(() => document.getElementById('dialog')?.hidden !== false);
+			await page.waitForFunction(() => document.getElementById('branchLabel')?.textContent?.trim() === 'trunk');
+			const commits = await (await fetch(new URL('/api/commits', isoServer.url))).json();
+			assert.equal(commits.branch, 'trunk');
+			assert.ok(commits.branches.includes('trunk'));
+			assert.equal(commits.branches.includes('main'), false);
+
+			await page.keyboard.press('Escape');
+			const commitMenu = await menuLabels(page, page.locator('tr.commit', { hasText: 'add feature work' }));
+			assert.ok(commitMenu.some((l) => l.includes('Rename branch')), `branch commit menu missing rename: ${commitMenu.join(' | ')}`);
+			await page.locator('#contextMenu button', { hasText: 'Rename branch' }).click();
+			await page.waitForSelector('#dialog:not([hidden])');
+			assert.equal(await page.inputValue('#rnName'), 'feature');
+		} finally {
+			await browser.close();
+			if (isoServer?.server) await new Promise((resolve) => isoServer.server.close(resolve));
+			if (isolated?.repo) await fs.rm(isolated.repo, { recursive: true, force: true });
+		}
+	});
+
 	it('reset from the commit menu is not Unknown API route and moves HEAD', async (t) => {
 		if (!chromium) {
 			t.skip('playwright is not installed');
@@ -496,6 +546,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			for (const label of [
 				'Add tag',
 				'Create branch',
+				'Rename branch',
 				'Checkout branch',
 				'Cherry pick',
 				'Revert',

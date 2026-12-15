@@ -11,7 +11,7 @@
 	import { abbrev, colourVar, formatDate } from './lib/format';
 	import { renderGraph } from './lib/graph';
 	import { i18n, initLocale, setLocale, t } from './lib/i18n.svelte';
-	import { openCommitMenu, openHeadMenu, openRemoteMenu, openStashMenu, openTagMenu } from './lib/menus';
+	import { openCommitMenu, openCurrentBranchMenu, openHeadMenu, openRemoteMenu, openStashMenu, openTagMenu } from './lib/menus';
 	import { closeDialog, hideMenu, overlays } from './lib/overlays.svelte';
 	import { refHtml } from './lib/refs';
 	import { mutateAndReload, setLoadGraph } from './lib/reload';
@@ -359,7 +359,16 @@
 	<header id="toolbar">
 		<div class="brand">Gitlane</div>
 		<div id="repoLabel" class="repo-label">{app.repo}</div>
-		<div id="branchLabel" class="branch-label">{app.detached ? t('toolbar.detached') : app.branch || ''}</div>
+		<div
+			id="branchLabel"
+			class="branch-label"
+			role="presentation"
+			oncontextmenu={(ev) => {
+				if (app.detached || !app.branch) return;
+				ev.preventDefault();
+				openCurrentBranchMenu(ev, app.branch);
+			}}
+		>{app.detached ? t('toolbar.detached') : app.branch || ''}</div>
 		<label class="toolbar-field">{t('toolbar.branches')}
 			<select
 				id="branchFilter"

@@ -82,6 +82,42 @@ function createBranchDialog(commitHash: string) {
 	queueMicrotask(() => document.getElementById('branchName')?.focus());
 }
 
+function renameBranchDialog(branches: string | string[]) {
+	const names = (Array.isArray(branches) ? branches : [branches]).filter(Boolean);
+	if (!names.length) return;
+	if (names.length > 1 && app.branch && names.includes(app.branch)) {
+		names.splice(names.indexOf(app.branch), 1);
+		names.unshift(app.branch);
+	}
+	const picker =
+		names.length > 1
+			? `<label>${escapeHtml(t('dlg.renameBranch.branch'))}</label><select id="rnBranch">${names
+					.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`)
+					.join('')}</select>`
+			: '';
+	promptDialog({
+		title: t('dlg.renameBranch.title'),
+		bodyHtml: `${picker}<label>${escapeHtml(t('dlg.renameBranch.newName'))}</label><input id="rnName" type="text" value="${escapeHtml(names[0])}">`,
+		onOk: async () => {
+			const oldName = names.length > 1 ? fieldValue('rnBranch') : names[0];
+			const newName = fieldValue('rnName').trim();
+			if (!oldName || !newName || newName === oldName) return;
+			await mutateAndReload('renameBranch', { oldName, newName });
+		}
+	});
+	queueMicrotask(() => {
+		const input = document.getElementById('rnName') as HTMLInputElement | null;
+		const select = document.getElementById('rnBranch') as HTMLSelectElement | null;
+		if (select && input) {
+			select.addEventListener('change', () => {
+				input.value = select.value;
+			});
+		}
+		input?.focus();
+		input?.select();
+	});
+}
+
 export function checkoutTargetFor(commit: Commit) {
 	if (commit.hash === UNCOMMITTED) return null;
 	if (commit.heads && commit.heads.length) {
@@ -131,6 +167,9 @@ export function openCommitMenu(ev: MouseEvent, commit: Commit) {
 			}
 		},
 		{ label: t('menu.createBranch'), run: () => createBranchDialog(commit.hash) },
+		...(commit.heads?.length
+			? [{ label: t('menu.renameBranch'), run: () => renameBranchDialog(commit.heads) }]
+			: []),
 		{ separator: true },
 		{
 			label: checkoutLabel,
@@ -304,20 +343,7 @@ export function openStashMenu(ev: MouseEvent, commit: Commit) {
 export function openHeadMenu(ev: MouseEvent, name: string) {
 	showMenu(ev.clientX, ev.clientY, [
 		{ label: t('menu.checkoutBranch', { name }), run: runOrError(() => mutateAndReload('checkout', { target: name })) },
-		{
-			label: t('menu.renameBranch'),
-			run: () => {
-				promptDialog({
-					title: t('dlg.renameBranch.title'),
-					bodyHtml: `<label>${escapeHtml(t('dlg.renameBranch.newName'))}</label><input id="rnName" type="text" value="${escapeHtml(name)}">`,
-					onOk: async () => {
-						const newName = fieldValue('rnName').trim();
-						if (!newName) return;
-						await mutateAndReload('renameBranch', { oldName: name, newName });
-					}
-				});
-			}
-		},
+		{ label: t('menu.renameBranch'), run: () => renameBranchDialog(name) },
 		{
 			label: t('menu.deleteBranch'),
 			run: () => {
@@ -353,6 +379,14 @@ export function openHeadMenu(ev: MouseEvent, name: string) {
 					}
 				]
 			: []),
+		{ separator: true },
+		{ label: t('menu.copyBranchName'), run: () => copyText(name, t('copy.branch')) }
+	]);
+}
+
+export function openCurrentBranchMenu(ev: MouseEvent, name: string) {
+	showMenu(ev.clientX, ev.clientY, [
+		{ label: t('menu.renameBranch'), run: () => renameBranchDialog(name) },
 		{ separator: true },
 		{ label: t('menu.copyBranchName'), run: () => copyText(name, t('copy.branch')) }
 	]);
