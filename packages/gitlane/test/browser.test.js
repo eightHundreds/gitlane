@@ -1,11 +1,66 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createEmptyRepo, createFixtureRepo } from './helpers.js';
 import { listenGitGraph } from './spawn-server.js';
 
+const MONACO_CDN_BASES = [
+	'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min',
+	'https://fastly.jsdelivr.net/npm/monaco-editor@0.52.2/min',
+	'https://registry.npmmirror.com/monaco-editor/0.52.2/files/min',
+	'https://cdn.bootcdn.net/ajax/libs/monaco-editor/0.52.2/min',
+	'https://unpkg.com/monaco-editor@0.52.2/min',
+	'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min',
+	'https://gcore.jsdelivr.net/npm/monaco-editor@0.52.2/min'
+];
+const localMonacoDir = fileURLToPath(new URL('../../../node_modules/monaco-editor/min/', import.meta.url));
+const monacoContentTypes = {
+	'.js': 'text/javascript; charset=utf-8',
+	'.css': 'text/css; charset=utf-8',
+	'.json': 'application/json; charset=utf-8',
+	'.ttf': 'font/ttf'
+};
+
+async function newPage(browser, options, { blockedCdns = [] } = {}) {
+	const page = await browser.newPage(options);
+	const localMonaco = await fs.stat(path.join(localMonacoDir, 'vs', 'loader.js')).then(() => true, () => false);
+	if (localMonaco) {
+		for (const cdnBase of MONACO_CDN_BASES) {
+			await page.route(cdnBase + '/**', async (route) => {
+				if (blockedCdns.includes(cdnBase)) {
+					await route.abort('failed');
+					return;
+				}
+				const pathname = new URL(route.request().url()).pathname;
+				const base = new URL(cdnBase).pathname;
+				const rel = decodeURIComponent(pathname.slice(base.length + 1));
+				const file = path.resolve(localMonacoDir, rel);
+				const root = path.resolve(localMonacoDir);
+				if (!file.startsWith(root + path.sep)) {
+					await route.fulfill({ status: 404 });
+					return;
+				}
+				try {
+					const body = await fs.readFile(file);
+					await route.fulfill({
+						status: 200,
+						body,
+						contentType: monacoContentTypes[path.extname(file)] || 'application/octet-stream',
+						headers: { 'access-control-allow-origin': '*' }
+					});
+				} catch {
+					await route.fulfill({ status: 404 });
+				}
+			});
+		}
+	}
+	return page;
+}
+
 async function graphPage(browser, colorScheme = 'dark') {
-	const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, colorScheme });
+	const page = await newPage(browser, { viewport: { width: 1400, height: 900 }, colorScheme });
 	await page.emulateMedia({ colorScheme });
 	return page;
 }
@@ -258,6 +313,36 @@ describe('browser graph + Monaco (playwright if available)', () => {
 					/already exists|fatal/i.test(document.querySelector('#errorBanner').textContent || '')
 			);
 			assert.equal(errors.length, 0, errors.join('\n'));
+		} finally {
+			await browser.close();
+		}
+	});
+
+	it('falls back to the next CDN when the first CDN fails', async (t) => {
+		if (!chromium) {
+			t.skip('playwright is not installed');
+			return;
+		}
+		let browser;
+		try {
+			browser = await chromium.launch({ headless: true });
+		} catch (err) {
+			t.skip(`chromium unavailable: ${err.message}`);
+			return;
+		}
+		const page = await newPage(browser, { viewport: { width: 1400, height: 900 } }, { blockedCdns: [MONACO_CDN_BASES[0]] });
+		try {
+			await page.goto(listening.url);
+			await page.locator('tr.commit', { hasText: 'add feature work' }).click();
+			await page.waitForSelector('#cdvFiles .file-row', { timeout: 8000 });
+			await page.locator('#cdvFiles .file-row', { hasText: 'README.md' }).click();
+			await page.waitForSelector('.monaco-diff-editor.side-by-side', { timeout: 15000 });
+			const result = await page.evaluate(() => ({
+				base: window.__monacoCdnBase,
+				models: window.monaco?.editor?.getModels?.().map((m) => m.getValue()) || []
+			}));
+			assert.equal(result.base, MONACO_CDN_BASES[1]);
+			assert.ok(result.models.some((value) => value.includes('hello feature')), `unexpected models: ${JSON.stringify(result.models)}`);
 		} finally {
 			await browser.close();
 		}
@@ -647,7 +732,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			return;
 		}
 		try {
-			const page = await browser.newPage({ viewport: { width: 600, height: 800 } });
+			const page = await newPage(browser, { viewport: { width: 600, height: 800 } });
 			await page.goto(listening.url, { waitUntil: 'networkidle' });
 			await page.waitForSelector('tr.commit', { timeout: 10000 });
 			const before = await page.evaluate(() => {
@@ -696,7 +781,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			return;
 		}
 		try {
-			const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+			const page = await newPage(browser, { viewport: { width: 390, height: 800 } });
 			await page.goto(listening.url, { waitUntil: 'networkidle' });
 			await page.waitForSelector('tr.commit', { timeout: 10000 });
 			await page.locator('tr.commit').nth(1).click();
@@ -753,7 +838,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			for (let i = 0; i < 4; i++) await run('git', ['tag', `rel-${i}`, head], { cwd: many.repo });
 
 			manyListening = await listenGitGraph({ repo: many.repo, host: '127.0.0.1', port: 0 });
-			const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+			const page = await newPage(browser, { viewport: { width: 900, height: 700 } });
 			await page.goto(manyListening.url, { waitUntil: 'networkidle' });
 			await page.waitForSelector('tr.commit .gitRef.more', { timeout: 10000 });
 			const folded = await page.evaluate(() => {
@@ -812,7 +897,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 		}
 		const errors = [];
 		try {
-			const page = await browser.newPage({ viewport: { width: 420, height: 800 }, colorScheme: 'dark' });
+			const page = await newPage(browser, { viewport: { width: 420, height: 800 }, colorScheme: 'dark' });
 			page.on('pageerror', (err) => errors.push(err.message));
 			await page.goto(`${listening.url}?embed=alma&theme=dark`, { waitUntil: 'networkidle' });
 			await page.waitForSelector('tr.commit', { timeout: 10000 });

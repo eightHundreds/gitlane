@@ -59,7 +59,6 @@ func start(t *testing.T, repo string) *Server {
 		Host:      "127.0.0.1",
 		Port:      0,
 		UIDir:     filepath.Join(root, "dist", "ui"),
-		MonacoDir: filepath.Join(root, "..", "..", "node_modules", "monaco-editor", "min"),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +75,6 @@ func startWithIdleTimeout(t *testing.T, repo string, idleTimeout time.Duration) 
 		Host:        "127.0.0.1",
 		Port:        0,
 		UIDir:       filepath.Join(root, "dist", "ui"),
-		MonacoDir:   filepath.Join(root, "..", "..", "node_modules", "monaco-editor", "min"),
 		IdleTimeout: idleTimeout,
 	})
 	if err != nil {
@@ -222,13 +220,10 @@ func TestBodyLimitAndUnknownRoutes(t *testing.T) {
 	}
 }
 
-func TestStaticAndMonaco(t *testing.T) {
+func TestStaticAndNoVendorMonaco(t *testing.T) {
 	root := packageRoot()
 	if _, err := os.Stat(filepath.Join(root, "dist", "ui", "index.html")); err != nil {
 		t.Skip("UI is not built; run npm run build")
-	}
-	if _, err := os.Stat(filepath.Join(root, "..", "..", "node_modules", "monaco-editor", "min", "vs", "loader.js")); err != nil {
-		t.Skip("monaco-editor is not installed")
 	}
 	listening := start(t, newRepo(t))
 	index := request(t, http.MethodGet, listening.URL, "", nil)
@@ -238,9 +233,20 @@ func TestStaticAndMonaco(t *testing.T) {
 	if !bytes.Contains(index.body, []byte("csrf-token")) || !bytes.Contains(index.body, []byte(listening.CSRF())) {
 		t.Fatal("index should carry the CSRF token")
 	}
+	for _, cdn := range []string{
+		"cdn.jsdelivr.net/npm/monaco-editor@",
+		"registry.npmmirror.com/monaco-editor/",
+		"cdn.bootcdn.net/ajax/libs/monaco-editor/",
+		"unpkg.com/monaco-editor@",
+		"cdnjs.cloudflare.com/ajax/libs/monaco-editor/",
+	} {
+		if !bytes.Contains(index.body, []byte(cdn)) {
+			t.Fatalf("index should list CDN fallback %s", cdn)
+		}
+	}
 	monaco := request(t, http.MethodGet, listening.URL+"vendor/monaco/vs/loader.js", "", nil)
-	if monaco.status != http.StatusOK || len(monaco.body) == 0 {
-		t.Fatalf("monaco status = %d", monaco.status)
+	if monaco.status != http.StatusNotFound {
+		t.Fatalf("local monaco status = %d, want 404", monaco.status)
 	}
 	traversal := request(t, http.MethodGet, listening.URL+"../package.json", "", nil)
 	if traversal.status != http.StatusNotFound {

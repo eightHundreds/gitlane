@@ -32,17 +32,111 @@
 	</script>
 </head>
 <body>
-	<script src="/vendor/monaco/vs/loader.js"></script>
 	<script>
-		window.require.config({ paths: { vs: '/vendor/monaco/vs' } });
-		window.MonacoEnvironment = {
-			getWorkerUrl: function () {
-				const origin = window.location.origin;
-				const worker = origin + '/vendor/monaco/vs/base/worker/workerMain.js';
-				const body = "self.MonacoEnvironment={baseUrl:'" + origin + "/vendor/monaco/'};importScripts('" + worker + "');";
-				return 'data:text/javascript;charset=utf-8,' + encodeURIComponent(body);
+		(function () {
+			var version = '0.52.2';
+			var cdnBases = [
+				'https://cdn.jsdelivr.net/npm/monaco-editor@' + version + '/min',
+				'https://fastly.jsdelivr.net/npm/monaco-editor@' + version + '/min',
+				'https://registry.npmmirror.com/monaco-editor/' + version + '/files/min',
+				'https://cdn.bootcdn.net/ajax/libs/monaco-editor/' + version + '/min',
+				'https://unpkg.com/monaco-editor@' + version + '/min',
+				'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/' + version + '/min',
+				'https://gcore.jsdelivr.net/npm/monaco-editor@' + version + '/min'
+			];
+			var loaderTimeoutMs = 8000;
+			var editorTimeoutMs = 20000;
+
+			function loadLoaderScript(base) {
+				return new Promise(function (resolve, reject) {
+					if (window.require && typeof window.require.config === 'function' && typeof window.require.reset === 'function') {
+						resolve();
+						return;
+					}
+					var script = document.createElement('script');
+					script.src = base + '/vs/loader.js';
+					script.async = true;
+					var settled = false;
+					var timer = setTimeout(function () { finish(new Error('loader timeout')); }, loaderTimeoutMs);
+					function finish(err) {
+						if (settled) return;
+						settled = true;
+						clearTimeout(timer);
+						script.onload = null;
+						script.onerror = null;
+						if (err) {
+							script.remove();
+							reject(err);
+							return;
+						}
+						resolve();
+					}
+					script.onload = function () {
+						if (window.require && typeof window.require.config === 'function') finish(null);
+						else finish(new Error('loader did not define require'));
+					};
+					script.onerror = function () { finish(new Error('loader script failed')); };
+					document.head.appendChild(script);
+				});
 			}
-		};
+
+			function configure(base) {
+				window.require.config({ paths: { vs: base + '/vs' } });
+				window.MonacoEnvironment = {
+					getWorkerUrl: function () {
+						var worker = base + '/vs/base/worker/workerMain.js';
+						var body = "self.MonacoEnvironment={baseUrl:'" + base + "/'};importScripts('" + worker + "');";
+						return 'data:text/javascript;charset=utf-8,' + encodeURIComponent(body);
+					}
+				};
+			}
+
+			function loadEditor(base) {
+				return new Promise(function (resolve, reject) {
+					var settled = false;
+					var timer = setTimeout(function () { finish(new Error('editor timeout')); }, editorTimeoutMs);
+					function finish(err) {
+						if (settled) return;
+						settled = true;
+						clearTimeout(timer);
+						if (err) reject(err);
+						else resolve(window.monaco);
+					}
+					try {
+						if (window.require.reset) window.require.reset();
+						configure(base);
+						window.require(['vs/editor/editor.main'], function () {
+							if (window.monaco && window.monaco.editor) finish(null);
+							else finish(new Error('editor did not load'));
+						}, function (err) { finish(err || new Error('editor load failed')); });
+					} catch (err) {
+						finish(err instanceof Error ? err : new Error(String(err)));
+					}
+				});
+			}
+
+			async function loadWithFallback() {
+				var failures = [];
+				for (var i = 0; i < cdnBases.length; i++) {
+					var base = cdnBases[i];
+					try {
+						await loadLoaderScript(base);
+						var monaco = await loadEditor(base);
+						window.__monacoCdnBase = base;
+						return { base: base, monaco: monaco };
+					} catch (err) {
+						failures.push(base + ': ' + (err && err.message ? err.message : String(err)));
+					}
+				}
+				var error = new Error('Unable to load Monaco from any CDN: ' + failures.join('; '));
+				window.__monacoCdnError = error.message;
+				throw error;
+			}
+
+			window.__monacoLoader = loadWithFallback();
+			// diff.ts awaits this; swallow here so a failure before that is not unhandled.
+			window.__monacoLoader.catch(function () {});
+		})();
 	</script>
 	<script type="module" src="/src/main.ts"></script>
 </body>

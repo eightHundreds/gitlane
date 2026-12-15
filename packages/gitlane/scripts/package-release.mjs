@@ -31,11 +31,6 @@ for (const [goos, goarch] of targets) {
 	fs.copyFileSync(binary, path.join(root, 'bin', `gitlane${exe}`));
 	fs.chmodSync(path.join(root, 'bin', `gitlane${exe}`), 0o755);
 	fs.cpSync(path.join(packageRoot, 'dist', 'ui'), path.join(root, 'dist', 'ui'), { recursive: true });
-	fs.cpSync(
-		path.join(repoRoot, 'node_modules', 'monaco-editor', 'min'),
-		path.join(root, 'node_modules', 'monaco-editor', 'min'),
-		{ recursive: true }
-	);
 	for (const file of ['LICENSE', 'README.md']) {
 		fs.copyFileSync(path.join(packageRoot, file), path.join(root, file));
 	}

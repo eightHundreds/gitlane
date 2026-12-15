@@ -27,7 +27,7 @@ brew trust eightHundreds/gitlane   # Homebrew 7+
 brew install --cask gitlane        # macOS 预编译二进制，无需 Xcode/CLT
 ```
 
-Homebrew 安装的是原生二进制（不用 Node 运行），自带 UI 和 Monaco 资源。
+Homebrew 安装的是原生二进制（不用 Node 运行），自带 UI；Monaco 编辑器从 jsDelivr CDN 加载，首次打开 diff 需要联网。
 Linux 或已更新 Command Line Tools 的 macOS 可用 `brew install gitlane`。
 formula 位于 [`eightHundreds/homebrew-gitlane`](https://github.com/eightHundreds/homebrew-gitlane)。
 

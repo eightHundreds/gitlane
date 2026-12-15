@@ -70,40 +70,43 @@ function langFromPath(filePath: string) {
 	return map[ext] || 'plaintext';
 }
 
-function loadMonaco() {
-	if (window.monaco) return Promise.resolve(window.monaco);
-	return new Promise((resolve, reject) => {
-		if (typeof window.require !== 'function') {
-			reject(new Error('Monaco loader is missing'));
-			return;
-		}
-		window.require(['vs/editor/editor.main'], () => {
-			window.monaco.editor.defineTheme('gitgraph-dark', {
-				base: 'vs-dark',
-				inherit: true,
-				rules: [],
-				colors: {
-					'editor.background': '#1e1e1e',
-					'editor.foreground': '#d4d4d4',
-					'diffEditor.insertedTextBackground': '#2ea04340',
-					'diffEditor.removedTextBackground': '#f8514940'
-				}
-			});
-			window.monaco.editor.defineTheme('gitgraph-light', {
-				base: 'vs',
-				inherit: true,
-				rules: [],
-				colors: {
-					'editor.background': '#ffffff',
-					'editor.foreground': '#333333',
-					'diffEditor.insertedTextBackground': '#2ea04333',
-					'diffEditor.removedTextBackground': '#f8514933'
-				}
-			});
-			window.monaco.editor.setTheme(monacoThemeName());
-			resolve(window.monaco);
+let monacoReady = false;
+
+async function loadMonaco() {
+	if (!window.monaco && window.__monacoLoader) {
+		await window.__monacoLoader;
+	}
+	const monaco = window.monaco;
+	if (!monaco) {
+		throw new Error(window.__monacoCdnError || 'Monaco loader is missing');
+	}
+	if (!monacoReady) {
+		monaco.editor.defineTheme('gitgraph-dark', {
+			base: 'vs-dark',
+			inherit: true,
+			rules: [],
+			colors: {
+				'editor.background': '#1e1e1e',
+				'editor.foreground': '#d4d4d4',
+				'diffEditor.insertedTextBackground': '#2ea04340',
+				'diffEditor.removedTextBackground': '#f8514940'
+			}
 		});
-	});
+		monaco.editor.defineTheme('gitgraph-light', {
+			base: 'vs',
+			inherit: true,
+			rules: [],
+			colors: {
+				'editor.background': '#ffffff',
+				'editor.foreground': '#333333',
+				'diffEditor.insertedTextBackground': '#2ea04333',
+				'diffEditor.removedTextBackground': '#f8514933'
+			}
+		});
+		monacoReady = true;
+	}
+	monaco.editor.setTheme(monacoThemeName());
+	return monaco;
 }
 
 function disposeEditors() {

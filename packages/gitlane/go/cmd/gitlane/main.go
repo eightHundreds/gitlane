@@ -27,7 +27,6 @@ type cliOptions struct {
 	resolve     string
 	info        string
 	uiDir       string
-	monacoDir   string
 	idleTimeout time.Duration
 }
 
@@ -81,12 +80,6 @@ func parseArgs(argv []string) (cliOptions, error) {
 				return options, fmt.Errorf("missing value for --ui-dir")
 			}
 			options.uiDir = argv[i]
-		case "--monaco-dir":
-			i++
-			if i >= len(argv) {
-				return options, fmt.Errorf("missing value for --monaco-dir")
-			}
-			options.monacoDir = argv[i]
 		case "--idle-timeout":
 			i++
 			if i >= len(argv) {
@@ -169,31 +162,6 @@ func resolveUIDir(explicit string) (string, error) {
 	return dir, nil
 }
 
-func resolveMonacoDir(explicit string) (string, error) {
-	candidates := []string{explicit, os.Getenv("GITLANE_MONACO_DIR")}
-	exeDir := executableDir()
-	if exeDir != "" {
-		candidates = append(candidates,
-			filepath.Join(exeDir, "..", "node_modules", "monaco-editor", "min"),
-			filepath.Join(exeDir, "..", "..", "node_modules", "monaco-editor", "min"),
-			filepath.Join(exeDir, "..", "..", "..", "node_modules", "monaco-editor", "min"),
-		)
-	}
-	cwd, _ := os.Getwd()
-	candidates = append(candidates,
-		filepath.Join(cwd, "node_modules", "monaco-editor", "min"),
-		filepath.Join(cwd, "..", "node_modules", "monaco-editor", "min"),
-	)
-	dir := firstExisting(candidates)
-	if dir == "" {
-		return "", fmt.Errorf("monaco-editor is not installed. Reinstall Gitlane: npm install -g gitlane")
-	}
-	if _, err := os.Stat(filepath.Join(dir, "vs", "loader.js")); err != nil {
-		return "", fmt.Errorf("monaco-editor is incomplete. Reinstall Gitlane: npm install -g gitlane")
-	}
-	return dir, nil
-}
-
 func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -272,13 +240,8 @@ func run() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	monacoDir, err := resolveMonacoDir(options.monacoDir)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
 	listening, err := server.Listen(server.Options{
-		Repo: repo, Host: options.host, Port: options.port, UIDir: uiDir, MonacoDir: monacoDir,
+		Repo: repo, Host: options.host, Port: options.port, UIDir: uiDir,
 		IdleTimeout: options.idleTimeout,
 	})
 	if err != nil {

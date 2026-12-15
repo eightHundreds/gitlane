@@ -44,7 +44,6 @@ type Options struct {
 	Host        string
 	Port        int
 	UIDir       string
-	MonacoDir   string
 	IdleTimeout time.Duration
 }
 
@@ -53,7 +52,6 @@ type Server struct {
 	port        int
 	repo        string
 	uiDir       string
-	monacoDir   string
 	csrf        string
 	http        *http.Server
 	listener    net.Listener
@@ -87,7 +85,7 @@ func Listen(options Options) (*Server, error) {
 	}
 	s := &Server{
 		host: host, port: options.Port, repo: options.Repo,
-		uiDir: options.UIDir, monacoDir: options.MonacoDir, csrf: token,
+		uiDir: options.UIDir, csrf: token,
 		idleTimeout: options.IdleTimeout, done: make(chan struct{}),
 	}
 	s.touch()
@@ -136,11 +134,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleAPI(w, r)
 		return
 	}
-	if strings.HasPrefix(path, "/vendor/monaco/") {
-		rel := strings.TrimPrefix(path, "/vendor/monaco/")
-		s.serveVendor(w, rel)
-		return
-	}
 	if path == "/" || path == "/index.html" {
 		html, err := os.ReadFile(filepath.Join(s.uiDir, "index.html"))
 		if err != nil {
@@ -181,23 +174,6 @@ func (s *Server) watchIdle() {
 			return
 		}
 	}
-}
-
-func (s *Server) serveVendor(w http.ResponseWriter, rel string) {
-	if s.monacoDir == "" {
-		writeBody(w, http.StatusNotFound, []byte("Not found"), "text/plain; charset=utf-8", "")
-		return
-	}
-	filePath, ok := safeJoin(s.monacoDir, rel)
-	if !ok {
-		writeBody(w, http.StatusNotFound, []byte("Not found"), "text/plain; charset=utf-8", "")
-		return
-	}
-	if info, err := os.Stat(filePath); err != nil || !info.Mode().IsRegular() {
-		writeBody(w, http.StatusNotFound, []byte("Not found"), "text/plain; charset=utf-8", "")
-		return
-	}
-	s.serveFile(w, filePath)
 }
 
 func (s *Server) serveFile(w http.ResponseWriter, filePath string) {
