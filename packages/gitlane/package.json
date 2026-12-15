@@ -1,6 +1,6 @@
 {
   "name": "gitlane",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "license": "MIT",
   "description": "Local web UI for a git commit graph: colored lanes, inline details, and Monaco diffs.",
   "type": "module",
