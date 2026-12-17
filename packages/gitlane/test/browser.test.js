@@ -65,6 +65,16 @@ async function graphPage(browser, colorScheme = 'dark') {
 	return page;
 }
 
+async function openSettings(page) {
+	await page.click('#settingsBtn');
+	await page.waitForSelector('#settingsDialog:not([hidden])');
+}
+
+async function closeSettings(page) {
+	await page.click('#settingsClose');
+	await page.waitForFunction(() => document.getElementById('settingsDialog')?.hidden === true);
+}
+
 async function drawerBox(page) {
 	return page.evaluate(() => {
 		const overlay = document.getElementById('diffOverlay');
@@ -175,12 +185,16 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			assert.match(summary, /Parents:/);
 			assert.match(summary, /Author:/);
 			assert.match(summary, /Fixture User/);
+			await openSettings(page);
 			await page.click('#cdvViewTree');
+			await closeSettings(page);
 			await page.waitForSelector('#cdvFiles .file-tree');
+			await openSettings(page);
 			const tree = await page.evaluate(() => ({
 				active: document.getElementById('cdvViewTree')?.classList.contains('active'),
 				leaves: [...document.querySelectorAll('#cdvFiles .gitDiffPossible .tree-name')].map((el) => el.textContent)
 			}));
+			await closeSettings(page);
 			assert.equal(tree.active, true);
 			assert.ok(tree.leaves.includes('README.md'));
 			assert.ok(tree.leaves.every((n) => n && !n.includes('/')), `tree leaves must be basenames: ${tree.leaves.join(',')}`);
@@ -189,11 +203,13 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			await page.waitForSelector('tr.commit', { timeout: 10000 });
 			await page.locator('tr.commit', { hasText: 'add feature work' }).click();
 			await page.waitForSelector('#cdvFiles .file-tree', { timeout: 8000 });
+			await openSettings(page);
 			assert.ok(
 				await page.locator('#cdvViewTree').evaluate((el) => el.classList.contains('active')),
 				'tree view must be restored after reload'
 			);
 			await page.click('#cdvViewList');
+			await closeSettings(page);
 			await page.locator('#cdvFiles .file-row', { hasText: 'README.md' }).click();
 			await page.waitForSelector('.monaco-diff-editor.side-by-side', { timeout: 15000 });
 			await page.waitForTimeout(800);
@@ -674,19 +690,20 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			const english = await page.evaluate(() => ({
 				lang: document.documentElement.lang,
 				headers: [...document.querySelectorAll('#tableHead th')].map((th) => th.textContent),
-				find: document.getElementById('findBtn')?.textContent,
+				find: document.getElementById('findBtn')?.getAttribute('aria-label'),
 				theme: document.getElementById('themeBtn')?.textContent
 			}));
 			assert.equal(english.lang, 'en');
 			assert.deepEqual(english.headers, ['Graph', 'Description', 'Date', 'Author', 'Commit']);
 			assert.equal(english.find, 'Find');
 
+			await openSettings(page);
 			await page.selectOption('#langSelect', 'zh-CN');
 			await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
 			const chinese = await page.evaluate(() => ({
 				headers: [...document.querySelectorAll('#tableHead th')].map((th) => th.textContent),
-				find: document.getElementById('findBtn')?.textContent,
-				refresh: document.getElementById('refreshBtn')?.textContent,
+				find: document.getElementById('findBtn')?.getAttribute('aria-label'),
+				refresh: document.getElementById('refreshBtn')?.getAttribute('aria-label'),
 				loadMore: document.getElementById('loadMoreBtn')?.textContent,
 				stored: localStorage.getItem('gitlane-locale')
 			}));
@@ -695,6 +712,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			assert.equal(chinese.refresh, '刷新');
 			assert.equal(chinese.loadMore, '加载更多提交');
 			assert.equal(chinese.stored, 'zh-CN');
+			await closeSettings(page);
 
 			await page.locator('tr.commit', { hasText: 'add feature work' }).click({ button: 'right' });
 			const menu = await page.locator('#contextMenu button').allInnerTexts();
@@ -704,16 +722,21 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			await page.locator('tr.commit', { hasText: 'add feature work' }).click();
 			await page.waitForSelector('#cdvFiles .file-row', { timeout: 8000 });
 			const panel = await page.evaluate(() => ({
-				title: document.querySelector('#cdvSummary h3')?.textContent,
+				title: document.querySelector('#cdvSummary h3')?.textContent
+			}));
+			assert.equal(panel.title, '提交详情');
+			await openSettings(page);
+			const viewOptions = await page.evaluate(() => ({
 				list: document.getElementById('cdvViewList')?.textContent,
 				tree: document.getElementById('cdvViewTree')?.textContent
 			}));
-			assert.equal(panel.title, '提交详情');
-			assert.equal(panel.list, '列表');
-			assert.equal(panel.tree, '树形');
+			assert.equal(viewOptions.list, '列表');
+			assert.equal(viewOptions.tree, '树形');
+			await closeSettings(page);
 
 			await page.reload({ waitUntil: 'networkidle' });
 			await page.waitForSelector('tr.commit', { timeout: 10000 });
+			await openSettings(page);
 			const afterReload = await page.evaluate(() => ({
 				lang: document.documentElement.lang,
 				selected: document.getElementById('langSelect')?.value,
@@ -725,6 +748,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 
 			await page.selectOption('#langSelect', 'en');
 			await page.waitForFunction(() => document.documentElement.lang === 'en');
+			await closeSettings(page);
 			assert.equal(await page.locator('#tableHead th').first().innerText(), 'Graph');
 		} finally {
 			await browser.close();
@@ -759,8 +783,10 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			assert.equal(state.rows, 0);
 			assert.equal(state.empty, 'No commits to show');
 			assert.ok(state.bodyText.includes('No commits to show'), 'empty repo must not render a blank page');
+			await openSettings(page);
 			await page.selectOption('#langSelect', 'zh-CN');
 			await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+			await closeSettings(page);
 			assert.equal(await page.locator('#commitRows td.empty').innerText(), '没有可显示的提交');
 			await page.close();
 		} finally {
@@ -864,7 +890,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 		}
 	});
 
-	it('folds and expands a commit with many refs without breaking row alignment', async (t) => {
+	it('folds many refs into a popover without breaking row alignment', async (t) => {
 		if (!chromium) {
 			t.skip('playwright is not installed');
 			return;
@@ -906,9 +932,10 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			assert.ok(folded.hidden >= 9);
 
 			await page.locator('tr.commit .gitRef.more').click();
-			await page.waitForTimeout(200);
+			await page.waitForSelector('#refsPopover', { timeout: 10000 });
 			const expanded = await page.evaluate(() => {
 				const row = document.querySelector('tr.commit .gitRef.more').closest('tr.commit');
+				const pop = document.getElementById('refsPopover');
 				const rb = row.getBoundingClientRect();
 				const table = document.getElementById('commitTable').getBoundingClientRect();
 				const circles = [...document.querySelectorAll('#commitGraph circle')];
@@ -917,16 +944,19 @@ describe('browser graph + Monaco (playwright if available)', () => {
 				);
 				return {
 					rowH: Math.round(rb.height),
-					rowMid: rb.top + rb.height / 2 - table.top,
-					pills: row.querySelectorAll('.gitRef').length,
-					more: row.querySelector('.gitRef.more')?.textContent,
+					rowPills: row.querySelectorAll('.gitRef').length,
+					popItems: pop.querySelectorAll('.gitRef').length,
+					popGroups: [...pop.querySelectorAll('.refsPopoverTitle')].map((el) => el.textContent),
 					nearestCircle: Math.round(cy * 10) / 10
 				};
 			});
-			assert.ok(expanded.pills >= 13, `expanded row should show every ref, got ${expanded.pills}`);
-			assert.equal(expanded.more, '−');
-			assert.equal(expanded.rowH, folded.rowH, 'expanding refs must not change the row height');
+			assert.equal(expanded.rowPills, folded.pills, 'opening the refs popover must not change the row');
+			assert.ok(expanded.popItems >= 13, `popover should show every ref, got ${expanded.popItems}`);
+			assert.ok(expanded.popGroups.length >= 2, 'popover should group refs');
+			assert.equal(expanded.rowH, folded.rowH, 'opening the refs popover must not change the row height');
 			assert.ok(expanded.nearestCircle <= 2, `graph circle must stay aligned: ${JSON.stringify(expanded)}`);
+			await page.keyboard.press('Escape');
+			assert.equal(await page.evaluate(() => Boolean(document.getElementById('refsPopover'))), false);
 			await page.close();
 		} finally {
 			await browser.close();

@@ -28,6 +28,8 @@ const en: Dict = {
 	'toolbar.switchToDark': 'Switch to dark theme',
 	'toolbar.switchToLight': 'Switch to light theme',
 	'toolbar.language': 'Language',
+	'toolbar.settings': 'Settings',
+	'toolbar.settingsTitle': 'Settings',
 	'toolbar.detached': 'HEAD detached',
 	'toolbar.repository': 'repository',
 
@@ -37,12 +39,17 @@ const en: Dict = {
 	'find.close': 'Close',
 
 	'table.graph': 'Graph',
+	'table.resizeGraph': 'Drag to resize the graph column; double-click to reset',
 	'table.description': 'Description',
 	'table.date': 'Date',
 	'table.author': 'Author',
 	'table.commit': 'Commit',
 	'table.loadMore': 'Load More Commits',
 	'table.empty': 'No commits to show',
+	'refs.local': 'Local branches',
+	'refs.remote': 'Remote branches',
+	'refs.tags': 'Tags',
+	'refs.stash': 'Stashes',
 
 	'commit.uncommitted': 'Uncommitted Changes ({count})',
 	'commit.uncommittedShort': 'Uncommitted Changes',
@@ -68,12 +75,18 @@ const en: Dict = {
 	'cdv.date': 'Date: ',
 	'cdv.noFileChanges': 'No file changes',
 
+	'settings.title': 'Settings',
+	'settings.fileView': 'File changes display',
+	'settings.close': 'Close',
+
 	'dialog.cancel': 'Cancel',
 	'dialog.ok': 'OK',
 
 	'diff.fullScreen': 'Full screen',
 	'diff.exitFullScreen': 'Exit full screen',
 	'diff.close': 'Close',
+	'diff.splitView': 'Split',
+	'diff.splitViewTitle': 'Toggle side-by-side diff',
 
 	'error.requestFailed': 'Request failed',
 	'error.copyFailed': 'Could not copy {label}',
@@ -213,6 +226,8 @@ const zhCN: Dict = {
 	'toolbar.switchToDark': '切换到深色主题',
 	'toolbar.switchToLight': '切换到浅色主题',
 	'toolbar.language': '语言',
+	'toolbar.settings': '设置',
+	'toolbar.settingsTitle': '设置',
 	'toolbar.detached': 'HEAD 分离',
 	'toolbar.repository': '仓库',
 
@@ -222,12 +237,17 @@ const zhCN: Dict = {
 	'find.close': '关闭',
 
 	'table.graph': '图',
+	'table.resizeGraph': '拖动调整图列宽度，双击恢复默认',
 	'table.description': '说明',
 	'table.date': '日期',
 	'table.author': '作者',
 	'table.commit': '提交',
 	'table.loadMore': '加载更多提交',
 	'table.empty': '没有可显示的提交',
+	'refs.local': '本地分支',
+	'refs.remote': '远程分支',
+	'refs.tags': '标签',
+	'refs.stash': 'Stash',
 
 	'commit.uncommitted': '未提交的改动（{count}）',
 	'commit.uncommittedShort': '未提交的改动',
@@ -253,12 +273,18 @@ const zhCN: Dict = {
 	'cdv.date': '日期：',
 	'cdv.noFileChanges': '没有文件改动',
 
+	'settings.title': '设置',
+	'settings.fileView': '文件改动展示',
+	'settings.close': '关闭',
+
 	'dialog.cancel': '取消',
 	'dialog.ok': '确定',
 
 	'diff.fullScreen': '全屏',
 	'diff.exitFullScreen': '退出全屏',
 	'diff.close': '关闭',
+	'diff.splitView': '分栏',
+	'diff.splitViewTitle': '切换分栏/单栏视图',
 
 	'error.requestFailed': '请求失败',
 	'error.copyFailed': '无法复制{label}',

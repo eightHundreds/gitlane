@@ -13,9 +13,9 @@
 	import { i18n, initLocale, setLocale, t } from './lib/i18n.svelte';
 	import { openCommitMenu, openCurrentBranchMenu, openHeadMenu, openRemoteMenu, openStashMenu, openTagMenu } from './lib/menus';
 	import { closeDialog, hideMenu, overlays } from './lib/overlays.svelte';
-	import { refHtml } from './lib/refs';
+	import { refHtml, refsPopoverHtml } from './lib/refs';
 	import { mutateAndReload, setLoadGraph } from './lib/reload';
-	import { app, commitsQuery, readFileView } from './lib/state.svelte';
+	import { app, commitsQuery, readFileView, setFileView } from './lib/state.svelte';
 	import { initTheme, resolvedTheme, toggleTheme } from './lib/theme';
 
 	let graphEl: SVGSVGElement | undefined = $state();
@@ -24,13 +24,91 @@
 	let viewEl: HTMLDivElement | undefined = $state();
 	let cdvHeight = $state(0);
 	let loadError = $state('');
-	let expandedRefs = $state<string | null>(null);
+	let settingsOpen = $state(false);
+	let refsPopup = $state<{ hash: string; x: number; y: number; html: string } | null>(null);
 	let viewportWidth = $state(typeof window === 'undefined' ? 1280 : window.innerWidth);
+	const GRAPH_WIDTH_KEY = 'gitlane.graphWidth';
+	const MIN_GRAPH_WIDTH = 88;
+
+	function readStoredGraphWidth(): number | null {
+		try {
+			if (typeof localStorage === 'undefined') return null;
+			const raw = localStorage.getItem(GRAPH_WIDTH_KEY);
+			if (!raw) return null;
+			const value = Number(raw);
+			return Number.isFinite(value) && value >= MIN_GRAPH_WIDTH ? value : null;
+		} catch {
+			return null;
+		}
+	}
+
+	let storedGraphWidth = $state<number | null>(readStoredGraphWidth());
+	let resizingGraph = $state(false);
+	let resizeStartX = 0;
+	let resizeStartWidth = 0;
 
 	// `?embed=alma` (Alma's right-hand sidebar) is set before mount by main.ts.
-	const embedded = embedMode() === 'alma';
+	const embedded = embedMode() !== null;
 
-	const graphWidth = $derived(Math.max(app.layout?.graphWidth || 48, 88));
+	const naturalGraphWidth = $derived(Math.max(app.layout?.graphWidth || 48, MIN_GRAPH_WIDTH));
+	const maxGraphWidth = $derived(Math.max(naturalGraphWidth, Math.min(600, viewportWidth - 120)));
+	const graphWidth = $derived(
+		Math.max(naturalGraphWidth, Math.min(maxGraphWidth, storedGraphWidth ?? naturalGraphWidth))
+	);
+	function clampGraphWidth(value: number) {
+		return Math.max(naturalGraphWidth, Math.min(maxGraphWidth, Math.round(value)));
+	}
+	function setGraphWidth(value: number, persist = false) {
+		const next = clampGraphWidth(value);
+		storedGraphWidth = next;
+		if (persist) {
+			try {
+				localStorage.setItem(GRAPH_WIDTH_KEY, String(next));
+			} catch {
+				/* private mode */
+			}
+		}
+	}
+	function resetGraphWidth() {
+		storedGraphWidth = null;
+		try {
+			localStorage.removeItem(GRAPH_WIDTH_KEY);
+		} catch {
+			/* private mode */
+		}
+	}
+	function startGraphResize(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		resizingGraph = true;
+		resizeStartX = event.clientX;
+		resizeStartWidth = graphWidth;
+		document.documentElement.classList.add('resizing-graph');
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+	}
+	function moveGraphResize(event: PointerEvent) {
+		if (!resizingGraph) return;
+		event.preventDefault();
+		setGraphWidth(resizeStartWidth + event.clientX - resizeStartX);
+	}
+	function endGraphResize(event: PointerEvent) {
+		if (!resizingGraph) return;
+		resizingGraph = false;
+		document.documentElement.classList.remove('resizing-graph');
+		setGraphWidth(storedGraphWidth ?? graphWidth, true);
+		try {
+			const target = event.currentTarget as HTMLElement;
+			if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
+		} catch {
+			/* pointer capture already released */
+		}
+	}
+	function onGraphResizeKey(event: KeyboardEvent) {
+		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+		event.preventDefault();
+		setGraphWidth(graphWidth + (event.key === 'ArrowRight' ? 8 : -8), true);
+	}
 	// Secondary columns drop out as the viewport narrows so the lane graph and the
 	// commit subject keep their space (Alma's sidebar is roughly 380–600px wide).
 	const showAuthor = $derived(viewportWidth > 720);
@@ -185,9 +263,20 @@
 		if (more) {
 			ev.stopPropagation();
 			const tr = more.closest('tr.commit') as HTMLElement | null;
-			expandedRefs = expandedRefs === tr?.dataset.hash ? null : tr?.dataset.hash ?? null;
+			const commit = tr ? app.commits[Number(tr.dataset.id)] : null;
+			if (!tr?.dataset.hash || !commit) return;
+			if (refsPopup?.hash === tr.dataset.hash) {
+				refsPopup = null;
+				return;
+			}
+			const rect = more.getBoundingClientRect();
+			const width = 320;
+			const x = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+			const y = Math.min(rect.bottom + 4, window.innerHeight - 260);
+			refsPopup = { hash: tr.dataset.hash, x, y, html: refsPopoverHtml(commit, Number(tr.dataset.color) || 0) };
 			return;
 		}
+		refsPopup = null;
 		const parent = (ev.target as HTMLElement).closest('#cdvSummary .cdvParent') as HTMLElement | null;
 		if (parent?.dataset.hash) {
 			ev.stopPropagation();
@@ -199,21 +288,34 @@
 		onSelect(tr.dataset.hash, ev);
 	}
 
+	function openRefContextMenu(ev: MouseEvent, ref: HTMLElement) {
+		ev.preventDefault();
+		const type = ref.dataset.refType;
+		const name = ref.dataset.name || '';
+		if (type === 'head') openHeadMenu(ev, name);
+		else if (type === 'remote') openRemoteMenu(ev, name);
+		else if (type === 'tag') openTagMenu(ev, name, ref.dataset.annotated === '1');
+		else if (type === 'stash') {
+			const tr = ref.closest('tr.commit') as HTMLElement | null;
+			const commit = tr ? app.commits[Number(tr.dataset.id)] : null;
+			if (commit) openStashMenu(ev, commit);
+		}
+	}
+
+	function onRefsPopoverContext(ev: MouseEvent) {
+		const ref = (ev.target as HTMLElement).closest('.gitRef') as HTMLElement | null;
+		if (ref && ref.dataset.refType !== 'more') {
+			openRefContextMenu(ev, ref);
+			return;
+		}
+		ev.preventDefault();
+	}
+
 	function onTableContext(ev: MouseEvent) {
 		const ref = (ev.target as HTMLElement).closest('.gitRef') as HTMLElement | null;
 		// The "+N" fold pill has no ref of its own: fall through to the commit menu.
 		if (ref && ref.dataset.refType !== 'more') {
-			ev.preventDefault();
-			const type = ref.dataset.refType;
-			const name = ref.dataset.name || '';
-			if (type === 'head') openHeadMenu(ev, name);
-			else if (type === 'remote') openRemoteMenu(ev, name);
-			else if (type === 'tag') openTagMenu(ev, name, ref.dataset.annotated === '1');
-			else if (type === 'stash') {
-				const tr = (ev.target as HTMLElement).closest('tr.commit') as HTMLElement | null;
-				const commit = tr ? app.commits[Number(tr.dataset.id)] : null;
-				if (commit) openStashMenu(ev, commit);
-			}
+			openRefContextMenu(ev, ref);
 			return;
 		}
 		const tr = (ev.target as HTMLElement).closest('tr.commit') as HTMLElement | null;
@@ -277,6 +379,16 @@
 		closeDialog();
 	}
 
+	function openSettings() {
+		hideMenu();
+		closeDialog();
+		settingsOpen = true;
+	}
+
+	function closeSettings() {
+		settingsOpen = false;
+	}
+
 	onMount(() => {
 		applyGraphColours();
 		initTheme();
@@ -292,12 +404,18 @@
 			viewportWidth = window.innerWidth;
 			syncScrollOffsets();
 		};
-		viewEl?.addEventListener('scroll', syncScrollOffsets, { passive: true });
+		const onScroll = () => {
+			syncScrollOffsets();
+			refsPopup = null;
+		};
+		viewEl?.addEventListener('scroll', onScroll, { passive: true });
 		window.addEventListener('resize', onResize);
 		syncScrollOffsets();
 		const onDocClick = (ev: MouseEvent) => {
 			const menu = document.getElementById('contextMenu');
 			if (menu && !menu.contains(ev.target as Node)) hideMenu();
+			const refsPop = document.getElementById('refsPopover');
+			if (refsPop && !refsPop.contains(ev.target as Node)) refsPopup = null;
 		};
 		const onKey = (ev: KeyboardEvent) => {
 			const meta = ev.metaKey || ev.ctrlKey;
@@ -334,8 +452,13 @@
 				return;
 			}
 			if (ev.key === 'Escape') {
+				if (settingsOpen) {
+					settingsOpen = false;
+					return;
+				}
 				if (handleDiffEscape(ev)) return;
-				if (overlays.dialog) closeDialog();
+				if (refsPopup) refsPopup = null;
+				else if (overlays.dialog) closeDialog();
 				else if (app.findOpen) {
 					app.findOpen = false;
 					app.findHits = [];
@@ -347,7 +470,7 @@
 		document.addEventListener('click', onDocClick);
 		document.addEventListener('keydown', onKey);
 		return () => {
-			viewEl?.removeEventListener('scroll', syncScrollOffsets);
+			viewEl?.removeEventListener('scroll', onScroll);
 			window.removeEventListener('resize', onResize);
 			document.removeEventListener('click', onDocClick);
 			document.removeEventListener('keydown', onKey);
@@ -392,24 +515,15 @@
 			<input type="checkbox" id="showStashes" bind:checked={app.showStashes} onchange={() => loadGraph().catch(() => {})}>
 			{t('toolbar.stashes')}
 		</label>
-		<button type="button" id="fetchBtn" title={t('toolbar.fetchTitle')} hidden={app.remotes.length === 0} onclick={() => mutateAndReload('fetch', { prune: true }).catch((err) => (overlays.error = err.message))}>{t('toolbar.fetch')}</button>
-		<button type="button" id="findBtn" title={t('toolbar.findTitle')} onclick={() => (app.findOpen = true)}>{t('toolbar.find')}</button>
-		<button type="button" id="refreshBtn" title={t('toolbar.refreshTitle')} onclick={() => loadGraph().catch(() => {})}>{t('toolbar.refresh')}</button>
-		<label class="toolbar-field" id="langField">{t('toolbar.language')}
-			<select
-				id="langSelect"
-				value={i18n.locale}
-				onchange={(ev) => {
-					hideMenu();
-					closeDialog();
-					setLocale((ev.currentTarget as HTMLSelectElement).value as typeof i18n.locale);
-				}}
-			>
-				{#each LOCALES as locale}
-					<option value={locale}>{LOCALE_LABELS[locale]}</option>
-				{/each}
-			</select>
-		</label>
+		<button type="button" id="fetchBtn" class="icon-btn" aria-label={t('toolbar.fetch')} data-tooltip={t('toolbar.fetchTitle')} hidden={app.remotes.length === 0} onclick={() => mutateAndReload('fetch', { prune: true }).catch((err) => (overlays.error = err.message))}>
+			<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path d="M8 2.5v7.5m0 0L5.2 7.2M8 10l2.8-2.8M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+		</button>
+		<button type="button" id="findBtn" class="icon-btn" aria-label={t('toolbar.find')} data-tooltip={t('toolbar.findTitle')} onclick={() => (app.findOpen = true)}>
+			<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="m10 10 3.3 3.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
+		</button>
+		<button type="button" id="refreshBtn" class="icon-btn" aria-label={t('toolbar.refresh')} data-tooltip={t('toolbar.refreshTitle')} onclick={() => loadGraph().catch(() => {})}>
+			<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path d="M13.2 6.5A5.5 5.5 0 1 0 13.3 9M13.2 2.8v3.7H9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+		</button>
 		<button
 			type="button"
 			id="themeBtn"
@@ -417,6 +531,16 @@
 			aria-pressed={app.theme === 'dark' ? 'true' : 'false'}
 			onclick={() => (app.theme = toggleTheme())}
 		>{app.theme === 'light' ? t('toolbar.themeDark') : t('toolbar.themeLight')}</button>
+		<button
+			type="button"
+			id="settingsBtn"
+			class="icon-btn"
+			aria-label={t('toolbar.settings')}
+			data-tooltip={t('toolbar.settingsTitle')}
+			onclick={openSettings}
+		>
+			<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+		</button>
 	</header>
 	<div id="findBar" hidden={!app.findOpen}>
 		<input
@@ -451,7 +575,22 @@
 			</colgroup>
 			<thead>
 				<tr>
-					<th>{t('table.graph')}</th>
+				<th class="graph-head">
+					<span>{t('table.graph')}</span>
+					<button
+						type="button"
+						class="graph-resizer"
+						class:active={resizingGraph}
+						aria-label={t('table.resizeGraph')}
+						title={t('table.resizeGraph')}
+						onpointerdown={startGraphResize}
+						onpointermove={moveGraphResize}
+						onpointerup={endGraphResize}
+						onpointercancel={endGraphResize}
+						ondblclick={resetGraphWidth}
+						onkeydown={onGraphResizeKey}
+					></button>
+				</th>
 					<th>{t('table.description')}</th>
 					{#if showDate}<th class="date-col">{t('table.date')}</th>{/if}
 					{#if showAuthor}<th class="author-col">{t('table.author')}</th>{/if}
@@ -500,7 +639,7 @@
 										{#if commit.hash === app.head}
 											<span class="commitHeadDot" style="--git-graph-color:{colourVar(colourIndex)}"></span>
 										{/if}
-										<span class="refs" class:expanded={expandedRefs === commit.hash}>{@html refHtml(commit, colourIndex, expandedRefs === commit.hash)}</span>
+										<span class="refs">{@html refHtml(commit, colourIndex)}</span>
 										<span class="text">{rowMessage(commit)}</span>
 									</span>
 								</td>
@@ -536,6 +675,12 @@
 	</div>
 </div>
 
+{#if refsPopup}
+<div id="refsPopover" class="refs-popover" role="dialog" tabindex="-1" style="left:${refsPopup.x}px;top:${refsPopup.y}px" onclick={(ev) => { ev.stopPropagation(); if ((ev.target as HTMLElement).closest('.gitRef')) refsPopup = null; }} oncontextmenu={onRefsPopoverContext} onkeydown={(ev) => { if (ev.key === 'Escape') refsPopup = null; }}>
+	{@html refsPopup.html}
+</div>
+{/if}
+
 <div id="contextMenu" hidden={!overlays.menu} style={overlays.menu ? `left:${overlays.menu.x}px;top:${overlays.menu.y}px` : ''}>
 	{#if overlays.menu}
 		{#each overlays.menu.items as item, i}
@@ -559,11 +704,47 @@
 	</div>
 </div>
 
+<div
+	id="settingsDialog"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="settingsTitle"
+	tabindex="-1"
+	hidden={!settingsOpen}
+>
+	<div class="dialog-card settings-card">
+		<h3 id="settingsTitle">{t('settings.title')}</h3>
+		<div class="settings-row">
+			<label class="settings-label" for="langSelect">{t('toolbar.language')}</label>
+			<select
+				id="langSelect"
+				value={i18n.locale}
+				onchange={(ev) => setLocale((ev.currentTarget as HTMLSelectElement).value as typeof i18n.locale)}
+			>
+				{#each LOCALES as locale}
+					<option value={locale}>{LOCALE_LABELS[locale]}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="settings-row">
+			<span class="settings-label">{t('settings.fileView')}</span>
+			<div class="settings-options" role="group" aria-label={t('settings.fileView')}>
+				<button type="button" id="cdvViewList" class:active={app.fileView === 'list'} aria-pressed={app.fileView === 'list' ? 'true' : 'false'} onclick={() => setFileView('list')}>{t('cdv.list')}</button>
+				<button type="button" id="cdvViewTree" class:active={app.fileView === 'tree'} aria-pressed={app.fileView === 'tree' ? 'true' : 'false'} onclick={() => setFileView('tree')}>{t('cdv.tree')}</button>
+			</div>
+		</div>
+		<div class="dialog-actions">
+			<button type="button" class="primary" id="settingsClose" onclick={closeSettings}>{t('settings.close')}</button>
+		</div>
+	</div>
+</div>
+
 <div id="diffOverlay" role="dialog" aria-modal="true" aria-labelledby="diffTitle">
 	<div id="diffBackdrop"></div>
 	<div id="diffDrawer">
 		<div id="diffBar">
 			<div id="diffTitle"></div>
+			<button type="button" id="diffLayout" title={t('diff.splitViewTitle')} aria-pressed="true" hidden>{t('diff.splitView')}</button>
 			<button type="button" id="diffFull" title={t('diff.fullScreen')} aria-pressed="false">{t('diff.fullScreen')}</button>
 			<button type="button" id="diffClose">{t('diff.close')}</button>
 		</div>

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 3,
+  "id": "gitlane",
+  "name": "Gitlane",
+  "author": "eightHundreds",
+  "icon": "assets/icon.jpg",
+  "description": "在当前任务的右侧栏自动检测工作区的 Git 仓库，查看提交图、分支引用、提交详情与文件差异。",
+  "whenToUse": "需要查看当前工作区的 Git 提交历史、分支图、某次提交改了哪些文件或文件 diff，或想在当前任务的侧边栏浏览仓库提交图时找我",
+  "readme": {
+    "en": "README.md",
+    "zh-CN": "README.zh-CN.md"
+  },
+  "locales": {
+    "en": "locales/en.json",
+    "zh-CN": "locales/zh-CN.json"
+  },
+  "version": "0.1.11",
+  "releaseNotes": "Gitlane 改为跟随当前任务的侧边栏页签，不再默认固定在右侧栏；可从任务菜单或任务标题栏打开当前任务的 Gitlane；提交图第一列宽度支持拖动调整并记住上次宽度；提交上挂有多个分支时只显示主分支和 +N 计数，点击浮层按本地分支、远程分支、标签分组查看全部；新增设置面板与文件差异分栏视图。",
+  "minCindyVersion": "0.1.188",
+  "entry": "main.js",
+  "node": {
+    "entry": "node/worker.cjs",
+    "protocol": "json-rpc-stdio",
+    "lifecycle": "on-demand",
+    "idleTimeoutSeconds": 120
+  },
+  "taskView": {
+    "title": "Gitlane",
+    "html": "ui/index.html"
+  },
+  "mcpApps": {
+    "ui": {
+      "resources": [],
+      "tools": {
+        "gitlane_open": {
+          "visibility": [
+            "app"
+          ]
+        }
+      }
+    },
+    "host": {
+      "contributions": [
+        {
+          "id": "open",
+          "title": "Gitlane",
+          "position": "session.menu",
+          "tool": "gitlane_open"
+        },
+        {
+          "id": "open-header",
+          "title": "Gitlane",
+          "position": "session.header",
+          "tool": "gitlane_open"
+        }
+      ]
+    }
+  },
+  "subscribe": {
+    "topics": [
+      "session"
+    ]
+  },
+  "agent": {
+    "hostTools": [
+      "history"
+    ]
+  },
+  "sessionContext": true,
+  "tools": [
+    {
+      "name": "gitlane_open",
+      "description": "打开当前任务的 Gitlane 侧边栏页签。",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "gitlane_overview",
+      "description": "查看本机 Git 仓库的分支、HEAD、未提交改动数量和最近提交历史。未传 repoPath 时自动使用当前任务或当前工作区的本地仓库。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repoPath": {
+            "type": "string",
+            "description": "仓库内的任意路径；省略时自动使用当前任务工作区。"
+          },
+          "branch": {
+            "type": "string",
+            "description": "只查看指定本地分支名；省略时查看所有分支、标签和远程分支。"
+          },
+          "maxCommits": {
+            "type": "number",
+            "description": "最多返回多少条提交，默认 20，范围 1–50。"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
  * Embed mode: Alma's sidebar mounts the UI with `?embed=alma` and optionally
  * `?theme=dark|light`. Both are reflected on `<html>` so CSS can target them.
  */
-export type EmbedMode = 'alma' | null;
+export type EmbedMode = 'alma' | 'cindy' | null;
 
 const EMBED_ATTR = 'data-embed';
 
@@ -15,8 +15,10 @@ function searchParams(): URLSearchParams {
 }
 
 export function embedMode(): EmbedMode {
+	const attr = typeof document === 'undefined' ? null : document.documentElement.getAttribute(EMBED_ATTR);
+	if (attr === 'alma' || attr === 'cindy') return attr;
 	const value = (searchParams().get('embed') || '').toLowerCase();
-	return value === 'alma' ? 'alma' : null;
+	return value === 'alma' || value === 'cindy' ? value : null;
 }
 
 /** Theme requested by the URL, if any. Only `light` and `dark` are honoured. */

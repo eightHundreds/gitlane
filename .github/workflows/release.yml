@@ -29,6 +29,8 @@ jobs:
       - run: npm test
       - name: Build backend binaries for every supported platform
         run: npm run build:all --workspace=gitlane
+      - name: Sync platform package versions
+        run: node packages/gitlane/scripts/sync-platforms.mjs
       - name: Package release archives (binary + UI + Monaco)
         run: node packages/gitlane/scripts/package-release.mjs
       - name: Check tag matches packages/gitlane/package.json
@@ -39,6 +41,21 @@ jobs:
             echo "Tag v$TAG does not match packages/gitlane/package.json version $PKG"
             exit 1
           fi
+      - name: Publish platform packages to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/npmrc
+        run: |
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$NPM_CONFIG_USERCONFIG"
+          VERSION="$(node -p "require('./packages/gitlane/package.json').version")"
+          for DIR in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-x64; do
+            NAME="$(node -p "require('./platforms/${DIR}/package.json').name")"
+            if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+              echo "${NAME}@${VERSION} is already on npm, skipping publish"
+              continue
+            fi
+            npm publish "./platforms/${DIR}" --access public --provenance
+          done
       - name: Publish to npm
         id: npm
         continue-on-error: true
@@ -59,6 +76,10 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
           fi
           gh release upload "$GITHUB_REF_NAME" release/*.tar.gz --clobber
+      - name: Update Homebrew tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: node packages/gitlane/scripts/update-homebrew-tap.mjs
       - name: Fail if npm publish did not land
         run: |
           VERSION="$(node -p "require('./packages/gitlane/package.json').version")"

@@ -12,8 +12,8 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "npm run build --workspace=gitlane && npm run build --workspace=@gitlane/alma-plugin",
-    "test": "npm run test --workspace=gitlane && npm run test --workspace=@gitlane/alma-plugin",
+    "build": "npm run build --workspace=gitlane && npm run build --workspace=@gitlane/alma-plugin && npm run build --workspace=@gitlane/cindy-plugin",
+    "test": "npm run test --workspace=gitlane && npm run test --workspace=@gitlane/protocol && npm run test --workspace=@gitlane/alma-plugin && npm run test --workspace=@gitlane/cindy-plugin",
     "start": "packages/gitlane/bin/gitlane",
     "install:alma-plugin": "npm run build && node packages/alma-plugin/scripts/install.mjs"
   }

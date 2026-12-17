@@ -1,8 +1,13 @@
 node_modules/
 dist/
 packages/*/dist/
+/packages/cindy-plugin/ui/
 .DS_Store
 *.log
 .agents/
 /packages/gitlane/bin/
 /release/
+*.cindy
+
+/platforms/*/gitlane
+/platforms/*/gitlane.exe

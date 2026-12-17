@@ -1,0 +1,126 @@
+{
+  "protocolVersion": 1,
+  "constants": {
+    "uncommittedHash": "*",
+    "defaultMaxCommits": 300,
+    "loadMoreCommits": 300
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "query": [],
+      "response": "HealthResponse"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commits",
+      "query": [
+        { "name": "max", "type": "integer", "required": false, "default": 300 },
+        { "name": "branches", "type": "comma-separated string", "required": false },
+        { "name": "remotes", "type": "boolean string: 0 disables, otherwise enabled", "required": false, "default": true },
+        { "name": "stashes", "type": "boolean string: 0 disables, otherwise enabled", "required": false, "default": true },
+        { "name": "tags", "type": "boolean string: 0 disables, otherwise enabled", "required": false, "default": true }
+      ],
+      "response": "CommitsResponse"
+    },
+    {
+      "method": "GET",
+      "path": "/api/details",
+      "query": [
+        { "name": "hash", "type": "string", "required": true }
+      ],
+      "response": "CommitDetails"
+    },
+    {
+      "method": "GET",
+      "path": "/api/compare",
+      "query": [
+        { "name": "from", "type": "string", "required": false },
+        { "name": "to", "type": "string", "required": false }
+      ],
+      "response": "Comparison"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tag",
+      "query": [
+        { "name": "name", "type": "string", "required": true }
+      ],
+      "response": "TagDetails"
+    },
+    {
+      "method": "GET",
+      "path": "/api/file",
+      "query": [
+        { "name": "rev", "type": "string", "required": false, "note": "empty or * reads the working tree" },
+        { "name": "path", "type": "string", "required": true }
+      ],
+      "response": "FileAtRevision"
+    },
+    {
+      "method": "GET",
+      "path": "/api/diff",
+      "query": [
+        { "name": "status", "type": "string", "required": false, "default": "M" },
+        { "name": "from", "type": "string", "required": false },
+        { "name": "to", "type": "string", "required": false },
+        { "name": "oldPath", "type": "string", "required": false },
+        { "name": "newPath", "type": "string", "required": false },
+        { "name": "path", "type": "string", "required": true }
+      ],
+      "response": "DiffSides"
+    },
+    {
+      "method": "POST",
+      "path": "/api/action",
+      "body": {
+        "action": "string (required)",
+        "params": "action-specific fields are merged into the top-level body"
+      },
+      "response": "RepoInfo"
+    }
+  ],
+  "actions": [
+    { "name": "checkout", "params": ["target|hash|branch"] },
+    { "name": "createBranch", "params": ["name", "commitHash|hash", "checkout", "force"] },
+    { "name": "deleteBranch", "params": ["name", "force"] },
+    { "name": "renameBranch", "params": ["oldName", "newName"] },
+    { "name": "merge", "params": ["ref|hash", "noFastForward", "squash"] },
+    { "name": "rebase", "params": ["ref|hash"] },
+    { "name": "reset", "params": ["hash|commit", "mode: soft|mixed|hard"] },
+    { "name": "cherryPick", "params": ["hash", "parentIndex", "recordOrigin", "noCommit"] },
+    { "name": "revert", "params": ["hash", "parentIndex"] },
+    { "name": "dropCommit", "params": ["hash"] },
+    { "name": "addTag", "params": ["name", "hash", "annotated", "message"] },
+    { "name": "deleteTag", "params": ["name", "remote"] },
+    { "name": "pushTag", "params": ["name", "remote"] },
+    { "name": "pushBranch", "params": ["name", "remote", "setUpstream", "force", "forceWithLease"] },
+    { "name": "fetch", "params": ["remote", "prune"] },
+    { "name": "pull", "params": ["remote", "branch", "noFastForward", "squash"] },
+    { "name": "deleteRemoteBranch", "params": ["remote", "name"] },
+    { "name": "fetchIntoLocal", "params": ["remote", "remoteBranch", "localBranch", "force"] },
+    { "name": "stash", "params": ["includeUntracked", "message"] },
+    { "name": "stashApply", "params": ["selector", "reinstateIndex"] },
+    { "name": "stashPop", "params": ["selector", "reinstateIndex"] },
+    { "name": "stashDrop", "params": ["selector"] },
+    { "name": "stashBranch", "params": ["name", "selector"] },
+    { "name": "clean", "params": ["directories"] },
+    { "name": "resetUncommitted", "params": ["mode"] }
+  ],
+  "errors": {
+    "http": {
+      "body": { "error": "string" },
+      "statuses": [400, 404, 409, 422, 500]
+    },
+    "cindyBridgeCodes": [
+      "NOT_A_REPO",
+      "INVALID_REV",
+      "BRANCH_NOT_FOUND",
+      "INVALID_ARGS",
+      "NOT_FOUND",
+      "GIT_FAILED",
+      "UNKNOWN_METHOD"
+    ]
+  }
+}

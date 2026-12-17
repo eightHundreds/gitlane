@@ -1,0 +1,31 @@
+{
+  "name": "gitlane-win32-x64",
+  "version": "1.3.4",
+  "description": "Native Gitlane backend binary for win32-x64",
+  "license": "MIT",
+  "author": "eightHundreds",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eightHundreds/gitlane.git",
+    "directory": "platforms/win32-x64"
+  },
+  "homepage": "https://github.com/eightHundreds/gitlane",
+  "bugs": {
+    "url": "https://github.com/eightHundreds/gitlane/issues"
+  },
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "gitlane.exe"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

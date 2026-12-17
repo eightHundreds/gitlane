@@ -1,6 +1,7 @@
 import { escapeHtml } from '@gitlane/escape';
 import type { Commit } from '@gitlane/types';
 import { colourVar } from './format';
+import { t } from './i18n.svelte';
 import { app } from './state.svelte';
 
 const ICON_BRANCH =
@@ -25,55 +26,83 @@ export function combinedRefs(commit: Commit) {
 	return { combined, remotes };
 }
 
-const MAX_VISIBLE_REFS = 3;
+type RefItem = { name: string; html: string };
 
-export function refHtml(commit: Commit, colourIndex: number, expanded = false) {
+function headPill(name: string, combined: string[], colourIndex: number) {
+	const active = name === app.branch;
+	const rem = combined
+		.map((r) => {
+			const full = `${r}/${name}`;
+			return `<span class="gitRef gitRefHeadRemote" data-ref-type="remote" data-name="${escapeHtml(full)}">${escapeHtml(r)}</span>`;
+		})
+		.join('');
+	return `<span class="gitRef head${active ? ' active' : ''}" data-ref-type="head" data-name="${escapeHtml(name)}" style="--git-graph-color:${colourVar(colourIndex)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(name)}</span>${rem}</span>`;
+}
+
+function remotePill(name: string, colourIndex: number) {
+	return `<span class="gitRef remote" data-ref-type="remote" data-name="${escapeHtml(name)}" style="--git-graph-color:${colourVar(colourIndex)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(name)}</span></span>`;
+}
+
+function tagPill(tag: { name: string; annotated?: boolean }) {
+	return `<span class="gitRef tag" data-ref-type="tag" data-name="${escapeHtml(tag.name)}" data-annotated="${tag.annotated ? '1' : '0'}">${ICON_TAG}<span class="gitRefName">${escapeHtml(tag.name)}</span></span>`;
+}
+
+function stashPill(selector: string) {
+	return `<span class="gitRef stash" data-ref-type="stash" data-name="${escapeHtml(selector)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(selector)}</span></span>`;
+}
+
+function collectRefs(commit: Commit, colourIndex: number) {
 	const { combined, remotes } = combinedRefs(commit);
-	const pills: string[] = [];
-	const names: string[] = [];
-	for (const name of commit.heads || []) {
-		const active = name === app.branch;
-		const rem = (combined[name] || [])
-			.map((r) => {
-				const full = `${r}/${name}`;
-				return `<span class="gitRef gitRefHeadRemote" data-ref-type="remote" data-name="${escapeHtml(full)}">${escapeHtml(r)}</span>`;
-			})
-			.join('');
-		pills.push(
-			`<span class="gitRef head${active ? ' active' : ''}" data-ref-type="head" data-name="${escapeHtml(name)}" style="--git-graph-color:${colourVar(colourIndex)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(name)}</span>${rem}</span>`
-		);
-		names.push(name);
-	}
-	for (const name of remotes) {
-		pills.push(
-			`<span class="gitRef remote" data-ref-type="remote" data-name="${escapeHtml(name)}" style="--git-graph-color:${colourVar(colourIndex)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(name)}</span></span>`
-		);
-		names.push(name);
-	}
-	for (const tag of commit.tags || []) {
-		pills.push(
-			`<span class="gitRef tag" data-ref-type="tag" data-name="${escapeHtml(tag.name)}" data-annotated="${tag.annotated ? '1' : '0'}">${ICON_TAG}<span class="gitRefName">${escapeHtml(tag.name)}</span></span>`
-		);
-		names.push(tag.name);
-	}
-	if (commit.stash) {
-		pills.push(
-			`<span class="gitRef stash" data-ref-type="stash" data-name="${escapeHtml(commit.stash.selector)}">${ICON_BRANCH}<span class="gitRefName">${escapeHtml(commit.stash.selector)}</span></span>`
-		);
-		names.push(commit.stash.selector);
-	}
-	// A commit with a dozen refs would otherwise shrink every pill to a few unreadable
-	// pixels; show the first few and fold the rest into a "+N" pill.
-	if (pills.length <= MAX_VISIBLE_REFS) return pills.join('');
-	const hidden = names.slice(MAX_VISIBLE_REFS);
-	if (expanded) {
-		return (
-			pills.join('') +
-			`<span class="gitRef more" data-ref-type="more" data-expanded="1" title="${escapeHtml(hidden.join('\n'))}"><span class="gitRefName">−</span></span>`
-		);
-	}
+	const heads: RefItem[] = (commit.heads || []).map((name) => ({
+		name,
+		html: headPill(name, combined[name] || [], colourIndex)
+	}));
+	const locals = [
+		...heads.filter((h) => h.name === app.branch),
+		...heads.filter((h) => h.name !== app.branch)
+	];
+	const remoteItems: RefItem[] = remotes.map((name) => ({ name, html: remotePill(name, colourIndex) }));
+	const tags: RefItem[] = (commit.tags || []).map((tag) => ({ name: tag.name, html: tagPill(tag) }));
+	const stashes: RefItem[] = commit.stash ? [{ name: commit.stash.selector, html: stashPill(commit.stash.selector) }] : [];
+	return { locals, remotes: remoteItems, tags, stashes };
+}
+
+function primaryRef(groups: ReturnType<typeof collectRefs>): RefItem | null {
+	return groups.locals[0] || groups.remotes[0] || groups.tags[0] || groups.stashes[0] || null;
+}
+
+export function refHtml(commit: Commit, colourIndex: number) {
+	const groups = collectRefs(commit, colourIndex);
+	const primary = primaryRef(groups);
+	if (!primary) return '';
+	const hidden = [
+		...groups.locals.filter((r) => r !== primary),
+		...groups.remotes.filter((r) => r !== primary),
+		...groups.tags.filter((r) => r !== primary),
+		...groups.stashes.filter((r) => r !== primary)
+	];
+	if (!hidden.length) return primary.html;
+	const title = escapeHtml(hidden.map((r) => r.name).join('\n'));
 	return (
-		pills.slice(0, MAX_VISIBLE_REFS).join('') +
-		`<span class="gitRef more" data-ref-type="more" title="${escapeHtml(hidden.join('\n'))}"><span class="gitRefName">+${hidden.length}</span></span>`
+		primary.html +
+		`<span class="gitRef more" data-ref-type="more" aria-expanded="false" title="${title}"><span class="gitRefName">+${hidden.length}</span></span>`
+	);
+}
+
+function popoverGroup(title: string, items: RefItem[]) {
+	if (!items.length) return '';
+	return (
+		`<div class="refsPopoverTitle">${escapeHtml(title)} (${items.length})</div>` +
+		items.map((item) => `<div class="refsPopoverItem">${item.html}</div>`).join('')
+	);
+}
+
+export function refsPopoverHtml(commit: Commit, colourIndex: number) {
+	const groups = collectRefs(commit, colourIndex);
+	return (
+		popoverGroup(t('refs.local'), groups.locals) +
+		popoverGroup(t('refs.remote'), groups.remotes) +
+		popoverGroup(t('refs.tags'), groups.tags) +
+		popoverGroup(t('refs.stash'), groups.stashes)
 	);
 }

@@ -3,6 +3,7 @@ import {
 	spawn,
 	type ChildProcess
 } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
@@ -67,7 +68,17 @@ export function gitlaneBinary(): string {
 		throw new Error('The gitlane package is not installed');
 	}
 	const name = process.platform === 'win32' ? 'gitlane.exe' : 'gitlane';
-	return path.join(path.dirname(packageJson), 'bin', name);
+	const local = path.join(path.dirname(packageJson), 'bin', name);
+	if (existsSync(local)) return local;
+	try {
+		const gitlaneRequire = createRequire(packageJson);
+		const platformPackage = gitlaneRequire.resolve(`gitlane-${process.platform}-${process.arch}/package.json`);
+		const installed = path.join(path.dirname(platformPackage), name);
+		if (existsSync(installed)) return installed;
+	} catch {
+		// Fall through to the original path so callers see a consistent error.
+	}
+	return local;
 }
 
 async function runBinary<T>(args: string[], parse: (stdout: string) => T): Promise<T> {

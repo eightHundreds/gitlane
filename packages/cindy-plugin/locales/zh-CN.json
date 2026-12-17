@@ -1,0 +1,27 @@
+{
+  "name": "Gitlane",
+  "description": "在当前任务的右侧栏自动检测工作区的 Git 仓库，查看提交图、分支引用、提交详情与文件差异。",
+  "whenToUse": "需要查看当前工作区的 Git 提交历史、分支图、某次提交改了哪些文件或文件 diff，或想在当前任务的侧边栏浏览仓库提交图时找我",
+  "taskView": {
+    "title": "Gitlane 提交图"
+  },
+  "tools": {
+    "gitlane_open": {
+      "description": "打开当前任务的 Gitlane 侧边栏页签。"
+    },
+    "gitlane_overview": {
+      "description": "查看本机 Git 仓库的分支、HEAD、未提交改动数量和最近提交历史。未传 repoPath 时自动使用当前任务的工作区。",
+      "parameters": {
+        "/properties/repoPath": {
+          "description": "仓库内的任意路径；省略时自动使用当前任务的工作区。"
+        },
+        "/properties/branch": {
+          "description": "只查看指定本地分支名；省略时查看所有分支、标签和远程分支。"
+        },
+        "/properties/maxCommits": {
+          "description": "最多返回多少条提交，默认 20，范围 1–50。"
+        }
+      }
+    }
+  }
+}

@@ -6,6 +6,8 @@ Workspace monorepo for **Gitlane** — a local web UI for a git commit graph (co
 | --- | --- |
 | [`packages/gitlane`](packages/gitlane) | The `gitlane` CLI, the Go HTTP backend, and the browser UI. Published to npm as [`gitlane`](https://www.npmjs.com/package/gitlane). |
 | [`packages/alma-plugin`](packages/alma-plugin) | Alma plugin that embeds the Gitlane graph in Alma's right-hand sidebar, with a status bar button, commands, and the `open_git_graph` AI tool. |
+| [`packages/cindy-plugin`](packages/cindy-plugin) | Cindy plugin that embeds Gitlane's original UI in the current task's right-hand sidebar tab, backed by a bundled Node worker (no local HTTP server). |
+| [`packages/gitlane-protocol`](packages/gitlane-protocol) | Canonical HTTP API contract shared by the Go kernel, the web UI, and the Cindy Node compatibility backend. |
 
 `[CONTEXT.md](CONTEXT.md)` documents the domain vocabulary; `[docs/](docs)` holds assets used in the READMEs.
 
@@ -45,7 +47,10 @@ On Linux (or macOS with current Command Line Tools), use `brew install gitlane`.
 ```
 package.json               npm workspaces root (private, scripts build gitlane first)
 packages/gitlane/          the published `gitlane` package (go, src, ui, test, dist)
+platforms/                 per-platform npm packages (gitlane-<platform>-<arch>) holding the Go binaries
 packages/alma-plugin/      the Alma plugin (src, manifest.json, sidebar.html, scripts, test)
+packages/cindy-plugin/     the Cindy plugin (ghost.json, main.js, ui-src/ui, node worker, locales, test)
+packages/gitlane-protocol/ canonical API contract (protocol.json, README, parity tests)
 scripts/record-demo.mjs    regenerates docs/demo.gif (imports packages/gitlane)
 docs/                      README assets
 ```
@@ -54,8 +59,8 @@ docs/                      README assets
 
 ```bash
 npm install              # installs every workspace, hoists shared deps
-npm run build            # builds gitlane first, then @gitlane/alma-plugin
-npm test                 # tests gitlane, then @gitlane/alma-plugin
+npm run build            # builds gitlane, @gitlane/alma-plugin, then @gitlane/cindy-plugin
+npm test                 # tests gitlane, @gitlane/protocol, @gitlane/alma-plugin, then @gitlane/cindy-plugin
 npm start                # packages/gitlane/bin/gitlane
 npm run install:alma-plugin  # build + link the plugin into ~/.config/alma/plugins
 ```
@@ -114,6 +119,21 @@ The sidebar UI is responsive: at 380–600px the toolbar wraps into compact rows
 the Date/Author/Commit columns drop out progressively, and the inline details panel
 fits the sidebar. Details, install flags (`--copy`, `--dir`, `--uninstall`), and
 tests are documented in [`packages/alma-plugin/README.md`](packages/alma-plugin/README.md).
+
+## Cindy plugin
+
+`packages/cindy-plugin` packages Gitlane as a [Cindy](https://github.com/makecindy/cindy) plugin:
+
+- **Original UI in the task sidebar** — the task tab builds and embeds `packages/gitlane/ui` directly, mapping Gitlane's CSS variables to Cindy's theme tokens instead of reimplementing the interface.
+- **No local HTTP server** — the tab relays the original UI's `/api/*` requests through `BroadcastChannel` to `main.js`, which calls a bundled Node worker over `cindy.node.request`; the worker implements the Gitlane API with system `git` argument arrays, including the UI's Git actions.
+
+```bash
+npm test --workspace=@gitlane/cindy-plugin
+```
+
+Pack or install it from Cindy with `ghost_forge_pack({ dir: "packages/cindy-plugin" })` or `ghost_forge_install`. See [`packages/cindy-plugin/README.md`](packages/cindy-plugin/README.md).
+
+Both backend implementations speak the same contract in [`packages/gitlane-protocol/protocol.json`](packages/gitlane-protocol/protocol.json); `npm test --workspace=@gitlane/protocol` checks routes, actions, constants, and live Go/Node response shapes.
 
 ## Release
 

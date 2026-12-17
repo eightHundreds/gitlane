@@ -132,6 +132,60 @@ html, body {
 	background: var(--hover);
 }
 
+#diffBar button[hidden] {
+	display: none;
+}
+
+#diffLayout[aria-pressed="true"] {
+	background: var(--hover);
+}
+
+#toolbar button.icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 26px;
+	padding: 0;
+	position: relative;
+}
+
+#toolbar button.icon-btn svg {
+	display: block;
+	pointer-events: none;
+}
+
+#toolbar button.icon-btn[hidden] {
+	display: none !important;
+}
+
+#toolbar button.icon-btn::after {
+	content: attr(data-tooltip);
+	position: absolute;
+	top: calc(100% + 7px);
+	right: 0;
+	z-index: 70;
+	background: var(--menu-bg);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	box-shadow: var(--shadow);
+	padding: 4px 8px;
+	font-size: 12px;
+	line-height: 1.35;
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+	transform: translateY(-2px);
+	transition: opacity 120ms ease, transform 120ms ease;
+}
+
+#toolbar button.icon-btn:hover::after,
+#toolbar button.icon-btn:focus-visible::after {
+	opacity: 1;
+	transform: translateY(0);
+}
+
 button.primary {
 	background: var(--primary);
 	border-color: var(--primary);
@@ -251,11 +305,6 @@ button.primary {
 	display: none !important;
 }
 
-#cdvControls button.active {
-	background: var(--hover);
-	border-color: var(--fg);
-}
-
 #cdvControls {
 	display: flex;
 	gap: 6px;
@@ -301,6 +350,53 @@ button.primary {
 	line-height: 24px;
 	padding: 6px 8px;
 	color: var(--muted);
+}
+
+#tableHead th.graph-head {
+	position: relative;
+	overflow: visible;
+}
+
+.graph-resizer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 8px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: col-resize;
+	touch-action: none;
+	z-index: 4;
+}
+
+.graph-resizer::after {
+	content: '';
+	position: absolute;
+	top: 4px;
+	bottom: 4px;
+	right: 0;
+	width: 1px;
+	background: var(--border);
+	transition: width 120ms ease, background 120ms ease;
+}
+
+.graph-resizer:hover::after,
+.graph-resizer:focus-visible::after,
+.graph-resizer.active::after {
+	width: 2px;
+	background: var(--fg);
+}
+
+.graph-resizer:focus-visible {
+	outline: none;
+}
+
+html.resizing-graph,
+html.resizing-graph * {
+	cursor: col-resize !important;
+	user-select: none !important;
 }
 
 #view {
@@ -384,29 +480,15 @@ button.primary {
 	display: flex;
 	align-items: center;
 	min-width: 0;
-	max-width: 60%;
-	flex-shrink: 1;
-	overflow: hidden;
+	flex-shrink: 0;
 }
 
 .description .refs .gitRef {
-	flex-shrink: 1;
-	min-width: 0;
+	flex-shrink: 0;
 }
 
-/* Clicking "+N" shows every ref. Keep one row so the graph grid stays aligned;
-   the refs strip scrolls sideways instead. */
-.description .refs.expanded {
-	flex-wrap: nowrap;
-	overflow-x: auto;
-	overflow-y: hidden;
-	max-width: 100%;
-	flex-shrink: 0;
-	scrollbar-width: thin;
-}
-
-.description .refs.expanded .gitRef {
-	flex-shrink: 0;
+.description .refs .gitRefName {
+	max-width: 200px;
 }
 
 .description .text {
@@ -484,6 +566,45 @@ button.primary {
 .gitRef.more {
 	color: var(--muted);
 	cursor: pointer;
+}
+
+.refs-popover {
+	position: fixed;
+	z-index: 60;
+	background: var(--menu-bg);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	box-shadow: var(--shadow);
+	padding: 6px;
+	min-width: 200px;
+	max-width: 340px;
+	max-height: 320px;
+	overflow: auto;
+}
+
+.refsPopoverTitle {
+	padding: 5px 8px 3px;
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.refsPopoverItem {
+	display: flex;
+	align-items: center;
+	padding: 2px 4px;
+	border-radius: 4px;
+}
+
+.refsPopoverItem:hover {
+	background: var(--hover);
+}
+
+.refs-popover .gitRef {
+	margin-right: 0;
+}
+
+.refs-popover .gitRefName {
+	max-width: 260px;
 }
 
 .date-col { width: 140px; }
@@ -635,7 +756,7 @@ button.primary {
 
 #contextMenu button:hover { background: var(--hover); }
 
-#dialog {
+#dialog, #settingsDialog {
 	position: fixed;
 	inset: 0;
 	background: var(--scrim);
@@ -645,7 +766,7 @@ button.primary {
 	justify-content: center;
 }
 
-#dialog[hidden], #contextMenu[hidden], #diffOverlay[hidden] {
+#dialog[hidden], #settingsDialog[hidden], #contextMenu[hidden], #diffOverlay[hidden] {
 	display: none !important;
 }
 
@@ -668,6 +789,57 @@ button.primary {
 	margin: 6px 0 10px;
 }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.settings-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 8px 0;
+}
+
+.settings-row + .settings-row {
+	border-top: 1px solid var(--border);
+}
+
+.settings-row select {
+	background: var(--bg);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 4px 8px;
+}
+
+.settings-label {
+	color: var(--muted);
+}
+
+.settings-card .dialog-actions {
+	margin-top: 12px;
+}
+
+.settings-options {
+	display: flex;
+	gap: 6px;
+}
+
+.settings-options button {
+	background: transparent;
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 4px 12px;
+	cursor: pointer;
+}
+
+.settings-options button:hover {
+	background: var(--hover);
+}
+
+.settings-options button.active {
+	background: var(--hover);
+	border-color: var(--fg);
+}
 
 #diffOverlay {
 	position: fixed;
@@ -784,24 +956,24 @@ button.primary {
    rows, secondary table columns drop out, and the diff drawer becomes a
    full-width sheet so the lane graph and the commit subject stay readable. */
 
-html[data-embed="alma"] #toolbar {
+:is(html[data-embed="alma"], html[data-embed="cindy"]) #toolbar {
 	padding: 4px 8px;
 	gap: 6px;
 	row-gap: 4px;
 }
 
-html[data-embed="alma"] #toolbar .brand {
+:is(html[data-embed="alma"], html[data-embed="cindy"]) #toolbar .brand {
 	display: none;
 }
 
-html[data-embed="alma"] #tableHead th,
-html[data-embed="alma"] #commitTable tr.commit td {
+:is(html[data-embed="alma"], html[data-embed="cindy"]) #tableHead th,
+:is(html[data-embed="alma"], html[data-embed="cindy"]) #commitTable tr.commit td {
 	padding: 0 6px;
 }
 
 /* The sidebar never scrolls sideways, so the inline details panel fills its
    cell instead of pinning a viewport-wide overlay to the scroll position. */
-html[data-embed="alma"] #cdv {
+:is(html[data-embed="alma"], html[data-embed="cindy"]) #cdv {
 	position: static;
 	width: 100%;
 }

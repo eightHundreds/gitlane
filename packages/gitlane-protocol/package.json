@@ -1,0 +1,22 @@
+{
+  "name": "@gitlane/protocol",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Canonical Gitlane HTTP API contract shared by the Go server, web UI, and Cindy Node compatibility backend.",
+  "type": "module",
+  "files": [
+    "protocol.json",
+    "README.md"
+  ],
+  "exports": {
+    "./package.json": "./package.json",
+    "./protocol.json": "./protocol.json"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

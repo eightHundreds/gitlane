@@ -1,0 +1,31 @@
+{
+  "name": "gitlane-linux-x64",
+  "version": "1.3.4",
+  "description": "Native Gitlane backend binary for linux-x64",
+  "license": "MIT",
+  "author": "eightHundreds",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eightHundreds/gitlane.git",
+    "directory": "platforms/linux-x64"
+  },
+  "homepage": "https://github.com/eightHundreds/gitlane",
+  "bugs": {
+    "url": "https://github.com/eightHundreds/gitlane/issues"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "gitlane"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

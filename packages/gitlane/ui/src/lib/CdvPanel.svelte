@@ -8,7 +8,7 @@
 	import FileRow from './FileRow.svelte';
 	import FileTreeView from './FileTreeView.svelte';
 	import { t } from './i18n.svelte';
-	import { app, setFileView } from './state.svelte';
+	import { app } from './state.svelte';
 
 	let { details, compare, onClose }: {
 		details: CommitDetails | null;
@@ -41,8 +41,6 @@
 	<div id="cdvSummary">
 		<div id="cdvControls">
 			<button type="button" id="cdvClose" onclick={onClose}>{t('cdv.close')}</button>
-			<button type="button" id="cdvViewList" class:active={app.fileView === 'list'} onclick={() => setFileView('list')}>{t('cdv.list')}</button>
-			<button type="button" id="cdvViewTree" class:active={app.fileView === 'tree'} onclick={() => setFileView('tree')}>{t('cdv.tree')}</button>
 		</div>
 		{#if compare}
 			<h3>{t('cdv.compare')}</h3>

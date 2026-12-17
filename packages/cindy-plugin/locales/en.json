@@ -1,0 +1,27 @@
+{
+  "name": "Gitlane",
+  "description": "Automatically detect the current task's workspace Git repository and view its commit graph, branch refs, commit details, and file diffs in the task sidebar.",
+  "whenToUse": "Use when you need to inspect the current workspace's Git commit history, branch lanes, the files changed by a commit, or a file diff, or when browsing its commit graph in the current task's sidebar.",
+  "taskView": {
+    "title": "Gitlane"
+  },
+  "tools": {
+    "gitlane_open": {
+      "description": "Open the Gitlane sidebar tab for the current task."
+    },
+    "gitlane_overview": {
+      "description": "Inspect a local Git repository's branches, HEAD, uncommitted change count, and recent commit history. When repoPath is omitted, automatically uses the current task workspace.",
+      "parameters": {
+        "/properties/repoPath": {
+          "description": "Any path inside the repository; omit to use the current task workspace."
+        },
+        "/properties/branch": {
+          "description": "Limit the history to one local branch name; omit to include all branches, tags, and remote branches."
+        },
+        "/properties/maxCommits": {
+          "description": "Maximum number of commits to return, default 20, range 1-50."
+        }
+      }
+    }
+  }
+}

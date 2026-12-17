@@ -1,0 +1,23 @@
+/* Map Gitlane's theme tokens to the variables injected by Cindy's panel host. */
+html[data-embed="cindy"] {
+	--bg: var(--panel-bg, var(--surface, #1e1e1e));
+	--bg-header: var(--surface, var(--panel-bg, #252526));
+	--bg-panel: var(--surface-elevated, var(--surface, #2d2d2d));
+	--fg: var(--text-primary, #cccccc);
+	--muted: var(--text-secondary, #858585);
+	--border: var(--border-default, rgba(128, 128, 128, 0.45));
+	--hover: color-mix(in srgb, var(--fg) 8%, transparent);
+	--selected: color-mix(in srgb, var(--fg) 14%, transparent);
+	--primary: var(--accent-cta-bg, #0e639c);
+	--menu-bg: var(--surface, var(--panel-bg, #252526));
+}
+
+html[data-embed="cindy"] body {
+	background: var(--bg);
+	color: var(--fg);
+}
+
+/* Cindy controls light/dark, so the in-panel theme toggle is redundant. */
+html[data-embed="cindy"] #themeBtn {
+	display: none;
+}

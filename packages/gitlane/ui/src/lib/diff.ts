@@ -4,7 +4,7 @@ import { api } from './api';
 import { abbrev } from './format';
 import { t } from './i18n.svelte';
 import { clearError, showError } from './overlays.svelte';
-import { monacoThemeName } from './theme';
+import { defineMonacoThemes, monacoThemeName } from './theme';
 
 const els = {
 	get diffOverlay() {
@@ -19,6 +19,9 @@ const els = {
 	get diffClose() {
 		return document.getElementById('diffClose') as HTMLButtonElement;
 	},
+	get diffLayout() {
+		return document.getElementById('diffLayout') as HTMLButtonElement;
+	},
 	get diffBackdrop() {
 		return document.getElementById('diffBackdrop') as HTMLElement;
 	},
@@ -30,12 +33,24 @@ const els = {
 	}
 };
 
-const editorState: { diffEditor: { dispose: () => void; layout: () => void; setModel?: (m: unknown) => void } | null; models: { dispose: () => void }[] } = {
+const editorState: { diffEditor: { dispose: () => void; layout: () => void; setModel?: (m: unknown) => void; updateOptions?: (options: Record<string, unknown>) => void } | null; models: { dispose: () => void }[] } = {
 	diffEditor: null,
 	models: []
 };
 
 const MODE = { closed: 'closed', sheet: 'sheet', fullscreen: 'fullscreen' };
+const DIFF_LAYOUT_KEY = 'gitlane-diff-layout';
+
+function readSplitView(): boolean {
+	try {
+		return localStorage.getItem(DIFF_LAYOUT_KEY) !== 'inline';
+	} catch {
+		return true;
+	}
+}
+
+let splitView = readSplitView();
+let diffActive = false;
 
 function langFromPath(filePath: string) {
 	const ext = (filePath.split('.').pop() || '').toLowerCase();
@@ -70,8 +85,6 @@ function langFromPath(filePath: string) {
 	return map[ext] || 'plaintext';
 }
 
-let monacoReady = false;
-
 async function loadMonaco() {
 	if (!window.monaco && window.__monacoLoader) {
 		await window.__monacoLoader;
@@ -80,31 +93,7 @@ async function loadMonaco() {
 	if (!monaco) {
 		throw new Error(window.__monacoCdnError || 'Monaco loader is missing');
 	}
-	if (!monacoReady) {
-		monaco.editor.defineTheme('gitgraph-dark', {
-			base: 'vs-dark',
-			inherit: true,
-			rules: [],
-			colors: {
-				'editor.background': '#1e1e1e',
-				'editor.foreground': '#d4d4d4',
-				'diffEditor.insertedTextBackground': '#2ea04340',
-				'diffEditor.removedTextBackground': '#f8514940'
-			}
-		});
-		monaco.editor.defineTheme('gitgraph-light', {
-			base: 'vs',
-			inherit: true,
-			rules: [],
-			colors: {
-				'editor.background': '#ffffff',
-				'editor.foreground': '#333333',
-				'diffEditor.insertedTextBackground': '#2ea04333',
-				'diffEditor.removedTextBackground': '#f8514933'
-			}
-		});
-		monacoReady = true;
-	}
+	defineMonacoThemes(monaco);
 	monaco.editor.setTheme(monacoThemeName());
 	return monaco;
 }
@@ -140,6 +129,23 @@ function syncFullButton() {
 	els.diffFull.setAttribute('aria-pressed', full ? 'true' : 'false');
 }
 
+function syncDiffLayoutButton() {
+	const button = els.diffLayout;
+	if (!button) return;
+	button.hidden = !diffActive;
+	button.setAttribute('aria-pressed', splitView ? 'true' : 'false');
+	button.title = t('diff.splitViewTitle');
+}
+
+function applyDiffLayout() {
+	editorState.diffEditor?.updateOptions?.({
+		renderSideBySide: splitView,
+		useInlineViewWhenSpaceIsLimited: false
+	});
+	syncDiffLayoutButton();
+	requestAnimationFrame(layoutDiffEditor);
+}
+
 function cancelClosing() {
 	if (!closing) return;
 	els.diffDrawer?.removeEventListener('transitionend', closing.onEnd);
@@ -152,7 +158,9 @@ function finishClose() {
 	cancelClosing();
 	els.diffOverlay.classList.remove('fullscreen');
 	els.diffOverlay.hidden = true;
+	diffActive = false;
 	syncFullButton();
+	syncDiffLayoutButton();
 	disposeEditors();
 }
 
@@ -231,6 +239,7 @@ export function closeDiff() {
 /** Re-render chrome text after a locale change. */
 export function refreshDiffLabels() {
 	syncFullButton();
+	syncDiffLayoutButton();
 	if (titleFn && els.diffTitle) els.diffTitle.textContent = titleFn();
 }
 
@@ -260,7 +269,18 @@ export function handleDiffEscape(ev) {
 export function bindDiffOverlay() {
 	if (els.diffOverlay) els.diffOverlay.hidden = true;
 	els.diffClose.addEventListener('click', closeDiff);
+	els.diffLayout?.addEventListener('click', () => {
+		if (!diffActive) return;
+		splitView = !splitView;
+		try {
+			localStorage.setItem(DIFF_LAYOUT_KEY, splitView ? 'split' : 'inline');
+		} catch {
+			/* private mode */
+		}
+		applyDiffLayout();
+	});
 	syncFullButton();
+	syncDiffLayoutButton();
 	els.diffFull.addEventListener('click', () => {
 		if (mode === MODE.fullscreen) applyMode(MODE.sheet);
 		else if (mode === MODE.sheet) applyMode(MODE.fullscreen);
@@ -287,6 +307,8 @@ export async function openDiff(file: FileChange, fromHash: string | null, toHash
 		presentInDrawer(
 			() => `${file.type}  ${file.newFilePath}   ${fromLabel} → ${toHash === UNCOMMITTED ? t('cdv.workingTree') : abbrev(toHash)}`,
 			() => {
+				diffActive = true;
+				syncDiffLayoutButton();
 				const lang = langFromPath(file.newFilePath);
 				const original = monaco.editor.createModel(data.left.content, lang);
 				const modified = monaco.editor.createModel(data.right.content, lang);
@@ -295,7 +317,14 @@ export async function openDiff(file: FileChange, fromHash: string | null, toHash
 					theme: monacoThemeName(),
 					readOnly: true,
 					automaticLayout: true,
-					renderSideBySide: true,
+					renderSideBySide: splitView,
+					useInlineViewWhenSpaceIsLimited: false,
+					hideUnchangedRegions: {
+						enabled: true,
+						contextLineCount: 3,
+						minimumLineCount: 3,
+						revealLineCount: 20
+					},
 					originalEditable: false,
 					minimap: { enabled: false },
 					ignoreTrimWhitespace: false,
@@ -324,6 +353,8 @@ export async function openFileAtRevision(file: FileChange, rev: string | null) {
 		presentInDrawer(
 			() => `${file.newFilePath} @ ${rev === UNCOMMITTED ? t('cdv.workingTree') : abbrev(rev)}`,
 			() => {
+				diffActive = false;
+				syncDiffLayoutButton();
 				const model = monaco.editor.createModel(data.content, langFromPath(file.newFilePath));
 				editorState.models = [model];
 				const editor = monaco.editor.create(els.monacoHost, {

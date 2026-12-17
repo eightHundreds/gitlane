@@ -1,6 +1,6 @@
 {
   "name": "gitlane",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "license": "MIT",
   "description": "Local web UI for a git commit graph: colored lanes, inline details, and Monaco diffs.",
   "type": "module",
@@ -8,12 +8,11 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "gitlane": "bin/gitlane"
+    "gitlane": "cli/gitlane.mjs"
   },
   "files": [
-    "bin",
+    "cli",
     "dist",
-    "scripts/install-binary.mjs",
     "LICENSE",
     "README.md"
   ],
@@ -41,10 +40,10 @@
     "build": "node scripts/build.mjs && tsc -p tsconfig.json && vite build --config ui/vite.config.ts",
     "build:go": "node scripts/build.mjs --keep-dist",
     "build:all": "node scripts/build-all.mjs",
-    "postinstall": "node scripts/install-binary.mjs",
     "start": "./bin/gitlane",
     "test": "npm run build && go -C go test ./... && node --test test/*.test.js",
-    "prepublishOnly": "npm run build && npm run build:all"
+    "prepublishOnly": "npm run build && npm run build:all",
+    "postversion": "node scripts/sync-platforms.mjs --update-lock"
   },
   "engines": {
     "node": ">=18"
@@ -57,5 +56,12 @@
     "svelte": "^5.56.10",
     "typescript": "^7.0.2",
     "vite": "^8.2.2"
+  },
+  "optionalDependencies": {
+    "gitlane-darwin-arm64": "1.3.4",
+    "gitlane-darwin-x64": "1.3.4",
+    "gitlane-linux-x64": "1.3.4",
+    "gitlane-linux-arm64": "1.3.4",
+    "gitlane-win32-x64": "1.3.4"
   }
 }
