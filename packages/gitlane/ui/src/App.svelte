@@ -272,7 +272,7 @@
 			const rect = more.getBoundingClientRect();
 			const width = 320;
 			const x = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-			const y = Math.min(rect.bottom + 4, window.innerHeight - 260);
+			const y = Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 340));
 			refsPopup = { hash: tr.dataset.hash, x, y, html: refsPopoverHtml(commit, Number(tr.dataset.color) || 0) };
 			return;
 		}
@@ -676,7 +676,7 @@
 </div>
 
 {#if refsPopup}
-<div id="refsPopover" class="refs-popover" role="dialog" tabindex="-1" style="left:${refsPopup.x}px;top:${refsPopup.y}px" onclick={(ev) => { ev.stopPropagation(); if ((ev.target as HTMLElement).closest('.gitRef')) refsPopup = null; }} oncontextmenu={onRefsPopoverContext} onkeydown={(ev) => { if (ev.key === 'Escape') refsPopup = null; }}>
+<div id="refsPopover" class="refs-popover" role="dialog" tabindex="-1" style="left:{refsPopup.x}px;top:{refsPopup.y}px" onclick={(ev) => { ev.stopPropagation(); if ((ev.target as HTMLElement).closest('.gitRef')) refsPopup = null; }} oncontextmenu={onRefsPopoverContext} onkeydown={(ev) => { if (ev.key === 'Escape') refsPopup = null; }}>
 	{@html refsPopup.html}
 </div>
 {/if}

@@ -581,7 +581,10 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			}
 
 			await page.keyboard.press('Escape');
-			const tagMenu = await menuLabels(page, page.locator('.gitRef.tag[data-name="v1.0"]'));
+			const mergeRow = page.locator('tr.commit', { hasText: 'merge feature into main' });
+			await mergeRow.locator('.gitRef.more').click();
+			await page.waitForSelector('#refsPopover');
+			const tagMenu = await menuLabels(page, page.locator('#refsPopover .gitRef.tag[data-name="v1.0"]'));
 			for (const label of ['View details', 'Delete tag', 'Copy tag name']) {
 				assert.ok(tagMenu.some((l) => l.includes(label)), `tag menu missing ${label}: ${tagMenu.join(' | ')}`);
 			}
@@ -689,7 +692,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 
 			const english = await page.evaluate(() => ({
 				lang: document.documentElement.lang,
-				headers: [...document.querySelectorAll('#tableHead th')].map((th) => th.textContent),
+				headers: [...document.querySelectorAll('#tableHead th')].map((th) => th.textContent.trim()),
 				find: document.getElementById('findBtn')?.getAttribute('aria-label'),
 				theme: document.getElementById('themeBtn')?.textContent
 			}));
@@ -701,7 +704,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			await page.selectOption('#langSelect', 'zh-CN');
 			await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
 			const chinese = await page.evaluate(() => ({
-				headers: [...document.querySelectorAll('#tableHead th')].map((th) => th.textContent),
+				headers: [...document.querySelectorAll('#tableHead th')].map((th) => th.textContent.trim()),
 				find: document.getElementById('findBtn')?.getAttribute('aria-label'),
 				refresh: document.getElementById('refreshBtn')?.getAttribute('aria-label'),
 				loadMore: document.getElementById('loadMoreBtn')?.textContent,
@@ -740,7 +743,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			const afterReload = await page.evaluate(() => ({
 				lang: document.documentElement.lang,
 				selected: document.getElementById('langSelect')?.value,
-				firstHeader: document.querySelector('#tableHead th')?.textContent
+				firstHeader: document.querySelector('#tableHead th')?.textContent?.trim()
 			}));
 			assert.equal(afterReload.lang, 'zh-CN');
 			assert.equal(afterReload.selected, 'zh-CN');
@@ -1043,7 +1046,7 @@ describe('browser graph + Monaco (playwright if available)', () => {
 			assert.equal(state.hashCells, 0, 'hash column is hidden in a narrow sidebar');
 
 			// Inline details must stay inside the narrow viewport too.
-			await page.locator('tr.commit').nth(1).click();
+			await page.locator('tr.commit').nth(1).locator('.description .text').click();
 			await page.waitForSelector('#cdvFiles .file-row', { timeout: 8000 });
 			const details = await page.evaluate(() => {
 				const summary = document.querySelector('#cdvSummary').getBoundingClientRect();
