@@ -1,6 +1,6 @@
 {
   "name": "@gitlane/cindy-plugin",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "license": "MIT",
   "private": true,
   "description": "Cindy plugin that shows the Gitlane commit graph in the current task's right-hand sidebar tab.",

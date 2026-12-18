@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.1.12",
-  "releaseNotes": "恢复右侧栏「+ 添加标签」中的 Gitlane 入口，可从该菜单按需打开，不再只能从任务菜单进入；提交图第一列宽度支持拖动调整并记住上次宽度；提交上挂有多个分支时只显示主分支和 +N 计数，点击浮层按本地分支、远程分支、标签分组查看全部；新增设置面板与文件差异分栏视图。",
+  "version": "0.1.13",
+  "releaseNotes": "更新 Gitlane 插件图标。",
   "minCindyVersion": "0.1.188",
   "entry": "main.js",
   "node": {
