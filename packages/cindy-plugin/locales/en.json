@@ -23,5 +23,8 @@
         }
       }
     }
+  },
+  "panel": {
+    "title": "Gitlane"
   }
 }

@@ -11,8 +11,8 @@ Cindy 适配只做这几件事：
 - **复用原始界面** — `ui/` 由 Vite 从 `packages/gitlane/ui` 构建，入口是 `ui-src/index.html` 和 `ui-src/main.ts`。
 - **跟随 Cindy 主题** — `ui-src/cindy.css` 把 Gitlane 的 CSS 变量映射到 Cindy 页签注入的 `--panel-bg`、`--surface`、`--text-primary`、`--border-default` 等变量；明暗由宿主控制，因此隐藏了页签内多余的主题切换按钮。
 - **跟随 Cindy 语言** — 页签通过 `/app-context` 读取宿主语言；宿主切换语言时通过 `BroadcastChannel` 通知页签并重新加载。
-- **按任务自动检测工作区** — 不需要选择文件夹或输入路径。任务页通过 URL 的 `session` 参数标识所在任务，`main.js` 按任务解析工作区，也接受 `did-session-switched` 和 `sessionContext` 更新；每个任务各自显示自己的本机 Git 仓库，切换任务时页签跟随任务切换，不再作为固定在右侧栏的全局面板。
-- **按需打开** — 页签默认不固定显示；在任务标题栏点击 Gitlane，或在任务菜单里选择 Gitlane，即可打开当前任务的页签，重复点击会聚焦已有页签。
+- **按任务自动检测工作区** — 不需要选择文件夹或输入路径。任务页通过 URL 的 `session` 参数标识所在任务，`main.js` 按任务解析工作区，也接受 `did-session-switched` 和 `sessionContext` 更新；每个任务各自显示自己的本机 Git 仓库；同时声明了右侧栏全局面板，出现在右侧栏「+ 添加标签」的插件列表里，并跟随当前任务切换工作区。
+- **按需打开** — 右侧栏「+ 添加标签」里可选择 Gitlane 面板，也可在任务标题栏点击 Gitlane 或从任务菜单打开当前任务的页签；重复点击会聚焦已有页签。
 - **页签桥接** — `ui/bridge.js` 通过 `BroadcastChannel` 把原界面的同源 `/api/*` 请求转给 `main.js`，带 `/wake` 唤醒、按 `reqId` 重发、去重和响应缓存；Monaco 从包内的 `/ui/monaco/` 加载，不依赖外网 CDN。
 
 ## 后端

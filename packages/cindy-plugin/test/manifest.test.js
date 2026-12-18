@@ -24,7 +24,8 @@ describe('Cindy plugin manifest and assets', () => {
     assert.match(manifest.minCindyVersion, /^\d+\.\d+\.\d+$/);
     assert.equal(manifest.entry, 'main.js');
     assert.equal(manifest.command, undefined);
-    assert.equal(manifest.panel, undefined);
+    assert.equal(manifest.panel.html, manifest.taskView.html);
+    assert.equal(manifest.panel.position, 'right');
     assert.equal(manifest.taskView.html, 'ui/index.html');
     assert.equal(typeof manifest.taskView.title, 'string');
     assert.equal(manifest.taskView.remote, undefined);
@@ -55,6 +56,7 @@ describe('Cindy plugin manifest and assets', () => {
     const referenced = [
       manifest.entry,
       manifest.taskView.html,
+      manifest.panel.html,
       manifest.node.entry,
       manifest.icon,
       ...Object.values(manifest.locales),
@@ -77,7 +79,7 @@ describe('Cindy plugin manifest and assets', () => {
     const zh = await readJson(manifest.locales['zh-CN']);
     for (const locale of [en, zh]) {
       assert.ok(locale.name && locale.description && locale.whenToUse);
-      assert.equal(locale.panel, undefined);
+      assert.equal(typeof locale.panel.title, 'string');
       assert.equal(typeof locale.taskView.title, 'string');
       assert.equal(typeof locale.tools.gitlane_open.description, 'string');
       assert.equal(typeof locale.tools.gitlane_overview.description, 'string');
